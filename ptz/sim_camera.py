@@ -62,6 +62,7 @@ class SimCamera:
         self.zoom_target = None
         self.lock = threading.Lock()
         self.running = True
+        self.mute_inquiries = False
         # ajustes de imagem: código -> valor (0x49 saturação fica "não suportado" de propósito)
         self.img = {0x39: 0x00, 0x35: 0x00, 0x4A: 0x06, 0x4B: 0x08, 0x4C: 0x02, 0x4D: 0x0A, 0x3E: 0x03,
                     0x4E: 0x07, 0x33: 0x03, 0x43: 0x80, 0x44: 0x80, 0x42: 0x05, 0x53: 0x02}
@@ -116,6 +117,8 @@ class SimCamera:
             return
         time.sleep(self.latency)
         if ptype == 0x0110:
+            if self.mute_inquiries:      # simula a câmera parando de informar a posição (testes)
+                return
             with self.lock:
                 if m[:4] == bytes([0x81, 0x09, 0x06, 0x12]):
                     self.reply(addr, seq, b"\x90\x50" + tonib(round(self.pan)) + tonib(round(self.tilt)) + b"\xFF")

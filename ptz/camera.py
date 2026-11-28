@@ -123,6 +123,11 @@ class Camera:
         with self._state_lock:
             return self.state
 
+    def state_age(self) -> float:
+        """Há quantos segundos foi a última leitura de posição bem-sucedida."""
+        st = self.get_state()
+        return time.monotonic() - st.ts if st.ok else float("inf")
+
     def state_at(self, ts: float) -> PTZState:
         """Posição da câmera no instante `ts` (interpolada do histórico)."""
         with self._state_lock:

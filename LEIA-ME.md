@@ -10,16 +10,35 @@ O que já faz:
 - Atalhos **F1–F12** para os presets, **Esc** para parar tudo.
 - **Simulador** embutido para treinar e testar sem a câmera.
 
-Não precisa instalar nenhuma biblioteca extra: só o Python.
+## Instalação (Windows) — jeito fácil
 
-## Instalação (Windows)
+1. Baixe o arquivo **`PTZ-Studio-Instalador-....exe`** na página *Releases* do repositório no GitHub.
+2. Dê dois cliques e siga as telas (Avançar, Avançar, Instalar). Não precisa instalar o Python
+   nem ser administrador do PC.
+   - Se o antivírus (Avast etc.) disser "arquivo suspeito", é porque o instalador é novo e não tem
+     assinatura digital paga. Espere a análise terminar; se ele bloquear, escolha "Abrir mesmo assim".
+   - O Windows pode mostrar "O Windows protegeu o computador": clique em **Mais informações** e
+     depois em **Executar assim mesmo**.
+3. O instalador já:
+   - cria o atalho **PTZ Studio** na Área de Trabalho e no menu Iniciar;
+   - se instalado como administrador, libera o programa no firewall do Windows. Instalado sem
+     administrador, o Windows pode perguntar sobre o firewall na primeira vez: permita em redes privadas;
+   - traz as configurações, calibrações e presets da versão antiga, se ela estiver em
+     `Downloads\ptz-studio\ptz-studio\dados`;
+   - avisa se falta o **NDI Tools** (gratuito, em <https://ndi.video/tools/>), necessário para o
+     preview com menos atraso.
+
+Na versão instalada, os dados (presets, calibrações, configurações) ficam em
+`%LOCALAPPDATA%\PTZ Studio\dados` (há um atalho "Pasta de dados" no menu Iniciar).
+Para atualizar, é só rodar o instalador novo por cima: os dados são mantidos.
+
+## Instalação pelo código-fonte (para quem mexe no programa)
 
 1. Instale o Python 3.11 ou mais novo em <https://www.python.org/downloads/>.
    Na primeira tela do instalador, marque **"Add python.exe to PATH"**.
-2. Descompacte esta pasta, por exemplo em `Documentos\ptz-studio`.
-3. Dê dois cliques em **`iniciar.bat`**.
+2. Abra um terminal na pasta e rode `python -m pip install -r requirements.txt`.
+3. Dê dois cliques em **`iniciar.bat`**. Os dados ficam na pasta `dados` ao lado do programa.
 4. Se o Windows perguntar sobre o firewall, **permita o acesso em redes privadas**.
-   Sem isso, as respostas da câmera não chegam.
 
 ## Primeiro uso
 
@@ -113,3 +132,22 @@ ptz/calibration.py  calibração e mapeamento de velocidades
 ptz/motion.py       trajetórias, keyframes, gravador e player
 ptz/sim_camera.py   câmera simulada
 ```
+
+## Vídeo da câmera (NDI e RTSP)
+
+- No campo **Vídeo**, use **Automático**: ele tenta o NDI (cerca de 0,3 s de atraso) e, se não
+  encontrar, usa o RTSP (cerca de 0,6 s). No Automático, se o NDI aparecer depois, o programa volta
+  sozinho para ele (confere a cada 30 s).
+- O NDI precisa do **NDI Tools** instalado no PC.
+- Na câmera, o codificador do stream principal deve ficar em **H264 Perfil Base (Baseline)**.
+  Com "Alto Perfil" o preview NDI trava.
+- **Buffer ms** (padrão 100): um pequeno atraso extra só no preview, para ele ficar mais fluido.
+  Use 0 para desligar. O rastreio não usa esse buffer.
+- O preview mostra até 30 quadros por segundo, para sobrar processador para o NDI e o rastreio.
+- O PTZ Studio não abre duas vezes: se já estiver aberto, ele avisa.
+
+## Segurança
+
+- Se a câmera parar de informar a posição (rede caiu, câmera reiniciou), o preset e o rastreio
+  **param a câmera** na hora. O preset espera até 3 s pela volta da posição; depois disso, é
+  interrompido e o motivo aparece no registro.

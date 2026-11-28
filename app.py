@@ -13,7 +13,8 @@ from ptz.camera import Camera
 from ptz.calibration import Calibration, run_calibration
 from ptz.motion import (EASINGS, Keyframe, MotionPreset, Player, PlayerSettings,
                         Recorder, keyframes_to_trajectory)
-from ptz import storage
+from ptz import storage, updater
+from ptz.version import __version__
 from ptz.video import VideoSource, HAVE_CV2, frame_to_ppm
 if HAVE_CV2:
     from ptz.tracking import Tracker, TrackSettings, FovModel, FRAMINGS, calibrate_fov
@@ -53,7 +54,7 @@ class App:
         self._last_frame_ts = 0
         self._photo = None
 
-        root.title("PTZ Studio — NEOiD")
+        root.title(f"PTZ Studio — NEOiD  (versão {__version__})")
         root.configure(bg=BG)
         root.geometry("1340x980")
         root.minsize(1100, 820)
@@ -66,6 +67,7 @@ class App:
         root.after(16, self._preview_loop)
         self.start_gamepad()
         self.log("Pronto. Informe o IP da câmera e clique em Conectar.")
+        root.after(4000, lambda: self.check_update(quiet=True))
         if not self.cal.calibrated:
             self.log("Atenção: velocidades ainda não calibradas — rode 'Calibrar velocidades' "
                      "depois de conectar, para movimentos precisos.")
@@ -120,6 +122,8 @@ class App:
         self.btn_connect = ttk.Button(top, text="Conectar", style="Accent.TButton", command=self.toggle_connect)
         self.btn_connect.pack(side="left")
         ttk.Button(top, text="Usar simulador", command=self.start_simulator).pack(side="left", padx=6)
+        self.btn_update = ttk.Button(top, text="Atualizar…", command=self.check_update)
+        self.btn_update.pack(side="right", padx=(10, 0))
         self.lbl_status = tk.Label(top, text="● desconectado", bg=BG, fg=RED, font=("Segoe UI", 10, "bold"))
         self.lbl_status.pack(side="left", padx=12)
         self.lbl_pos = tk.Label(top, text="Pan —   Tilt —   Zoom —", bg=BG, fg=MUTED, font=("Consolas", 11))
@@ -473,6 +477,7 @@ class App:
         # NDI em qualidade total: com o perfil Base no codificador da câmera ele ficou
         # fluido (0 pausas) e com ~0,3 s de atraso, contra ~0,6 s do RTSP
         src = NDISource(name=self.cfg.get("ndi_name"), host=host, log=log, bandwidth=BANDWIDTH_HIGHEST,
+                        hw_accel=self.cfg.get("ndi_hwaccel", True),
                         max_width=640)
         src.buffer_s = self.cfg.get("preview_buffer_ms", 100) / 1000.0
         self.log("Abrindo o vídeo da câmera (NDI)…")
@@ -483,6 +488,8 @@ class App:
             import time as _t
             end = _t.monotonic() + 12
             while _t.monotonic() < end and src.status != "ao vivo" and src.running:
+                if mode == "Automático" and src.not_found:
+                    break                      # nem achou a câmera no NDI: não espera os 12 s
                 _t.sleep(0.3)
             if src.status == "ao vivo":
                 if src.name and self.cfg.get("ndi_name") != src.name:
@@ -491,10 +498,94 @@ class App:
                 return
             st = src.status
             if mode == "Automático" and self.video is src:
-                self.ui(lambda: (self.log(f"NDI não disponível ({st}); usando RTSP."), start_rtsp()))
+                self.ui(lambda: (self.log(f"NDI não disponível ({st}); usando RTSP. "
+                                          "Vou continuar procurando o NDI e volto para ele quando aparecer."),
+                                 start_rtsp(), self._probe_ndi_later(host)))
             elif mode == "NDI" and self.video is src:
                 self.ui(lambda: self.log(f"NDI não disponível ({st})."))
         threading.Thread(target=watch, daemon=True).start()
+
+    def _probe_ndi_later(self, host):
+        """No modo Automático, depois de cair para o RTSP, procura o NDI a cada 30 s e volta
+        para ele quando a câmera aparecer (o NDI tem metade do atraso do RTSP)."""
+        self._ndi_probe_gen = getattr(self, "_ndi_probe_gen", 0) + 1
+        gen = self._ndi_probe_gen
+
+        def probe():
+            import time as _t
+            from ptz.ndi import NDILib, pick_camera_source
+            while True:
+                _t.sleep(30)
+                if gen != self._ndi_probe_gen or not self.cam or \
+                        getattr(self, "_video_kind", None) != "rtsp" or \
+                        self.var_vsource.get() != "Automático":
+                    return
+                try:
+                    names = NDILib.get().find_sources(3.0, extra_ips=host)
+                except Exception:
+                    return
+                if pick_camera_source(names, host):
+                    self.ui(lambda: (self.log("NDI apareceu de novo: voltando para o NDI."),
+                                     self.start_video(host)))
+                    return
+        threading.Thread(target=probe, daemon=True).start()
+
+    # ================================================================== atualização
+    def check_update(self, quiet=False):
+        """Confere no GitHub se há versão nova. quiet=True (ao abrir): só avisa no registro."""
+        def work():
+            try:
+                info = updater.check_latest()
+            except PermissionError:
+                if not quiet:
+                    self.ui(lambda: self._update_fallback("Não consegui consultar as versões sem login. "
+                                                          "Vou abrir a página de versões no navegador."))
+                return
+            except Exception as e:  # noqa
+                if not quiet:
+                    self.ui(lambda: messagebox.showwarning("Atualizar", f"Não consegui verificar agora ({e}).\n"
+                                                           "Confira a internet e tente de novo."))
+                return
+            newer = updater.is_newer(info["version"])
+            if quiet:
+                if newer:
+                    self.ui(lambda: (self.log(f"Nova versão {info['version']} disponível: clique em Atualizar…"),
+                                     self.btn_update.configure(text=f"Atualizar para {info['version']}",
+                                                               style="Accent.TButton")))
+                return
+            self.ui(lambda: self._offer_update(info, newer))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _update_fallback(self, msg):
+        messagebox.showinfo("Atualizar", msg)
+        updater.open_page()
+
+    def _offer_update(self, info, newer):
+        if not newer:
+            messagebox.showinfo("Atualizar", f"Você já está na versão mais nova ({__version__}).")
+            return
+        if not updater.is_installed() or not info["url"]:
+            self._update_fallback(f"Versão {info['version']} disponível. Vou abrir a página para baixar.")
+            return
+        if self.player and self.player.playing or (self.tracker and self.tracker.following):
+            messagebox.showwarning("Atualizar", "Pare o preset/rastreio antes de atualizar.")
+            return
+        if not messagebox.askyesno("Atualizar", f"Versão {info['version']} disponível (você tem {__version__}).\n\n"
+                                   "Baixar e instalar agora? O programa vai fechar e abrir de novo sozinho. "
+                                   "Presets e calibrações são mantidos.\n\nNão faça isso durante o culto."):
+            return
+        self.btn_update.configure(state="disabled", text="Baixando… 0%")
+
+        def work():
+            try:
+                path = updater.download(info["url"], progress=lambda f: self.ui(
+                    lambda: self.btn_update.configure(text=f"Baixando… {int(f * 100)}%")))
+            except Exception as e:  # noqa
+                self.ui(lambda: (self.btn_update.configure(state="normal", text="Atualizar…"),
+                                 messagebox.showerror("Atualizar", f"O download falhou ({e}).")))
+                return
+            self.ui(lambda: (updater.run_installer(path), self._on_close()))
+        threading.Thread(target=work, daemon=True).start()
 
     def change_video_source(self):
         self.cfg["video_source"] = self.var_vsource.get()
@@ -506,8 +597,15 @@ class App:
         v = self.video
         if v is None:
             return
+        # o preview não precisa de 60 quadros/s: limitar (padrão 30) libera o processador
+        # para o NDI e para o rastreio. "preview_fps": 0 no config.json tira o limite.
+        pfps = self.cfg.get("preview_fps", 30)
+        now = time.monotonic()
+        if pfps and now - getattr(self, "_last_preview_t", 0.0) < 1.0 / pfps - 0.004:
+            return
         frame, ts = v.display_frame() if hasattr(v, "display_frame") else v.latest()
         if frame is not None and ts != self._last_frame_ts:
+            self._last_preview_t = now
             self._last_frame_ts = ts
             if self.tracker:
                 frame = self.tracker.draw_overlay(frame.copy())
@@ -1668,9 +1766,40 @@ class App:
         if self.sim:
             self.sim.stop()
         self.root.destroy()
+        # a biblioteca NDI mantém threads próprias vivas: sem isto o processo continuaria
+        # aberto (invisível), recebendo vídeo e pesando no PC
+        os._exit(0)
+
+
+_INSTANCE_LOCK = None
+
+
+def _single_instance():
+    """True se este é o único PTZ Studio aberto. Duas cópias brigam pela porta VISCA."""
+    global _INSTANCE_LOCK
+    import socket
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+    try:
+        s.bind(("127.0.0.1", 52399))
+        s.listen(1)
+    except OSError:
+        s.close()
+        return False
+    _INSTANCE_LOCK = s
+    return True
 
 
 def main():
+    if not _single_instance():
+        r = tk.Tk()
+        r.withdraw()
+        messagebox.showinfo("PTZ Studio", "O PTZ Studio já está aberto.\n\n"
+                            "Procure a janela na barra de tarefas. Duas cópias abertas brigam "
+                            "pela conexão com a câmera.")
+        r.destroy()
+        return
     root = tk.Tk()
     try:
         from ctypes import windll

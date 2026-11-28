@@ -1,9 +1,24 @@
 import json
 import os
+import sys
 
 from .motion import MotionPreset
 
-BASE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "dados")
+def _data_dir():
+    """Pasta dos dados (configurações, calibrações, presets, modelo).
+    - PTZ_STUDIO_DADOS, se definida;
+    - programa instalado (.exe): %LOCALAPPDATA%\\PTZ Studio\\dados (a pasta do programa é só leitura);
+    - rodando pelo código-fonte: a pasta dados ao lado do app.py (como sempre foi)."""
+    env = os.environ.get("PTZ_STUDIO_DADOS")
+    if env:
+        return env
+    if getattr(sys, "frozen", False):
+        root = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+        return os.path.join(root, "PTZ Studio", "dados")
+    return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "dados")
+
+
+BASE = _data_dir()
 os.makedirs(BASE, exist_ok=True)
 
 PRESETS_FILE = os.path.join(BASE, "presets.json")

@@ -13,3 +13,9 @@ diagnostico*.txt
 .env
 *.key
 *.pem
+
+# gerados pelo instalador
+build/
+dist/
+saida/
+*.spec

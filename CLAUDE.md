@@ -145,5 +145,17 @@ LEIA-ME.md            manual do usuário (em português)
   - **FreeD** para ler a posição com mais frequência e menos atraso;
   - tally.
 - SRT só se aparecer um FFmpeg com libsrt (opcional; o NDI já atende).
-- Projeto ainda sem git: vale fazer `git init` e um `.gitignore` com `dados/`, `__pycache__/`, `*.log`
-  e `resultado_*.txt`.
+- Repositório: github.com/ibitacuruca/ptz-studio (privado). `dados/` não é versionado.
+
+## Instalador e segurança (desde nov/2026)
+
+- `.github/workflows/instalador.yml` (Windows): roda os testes, empacota com PyInstaller
+  (`dist/PTZ Studio/`) e gera o instalador Inno Setup (`instalador/ptz_studio.iss`) em `saida/`.
+  Cada push na main publica uma *release* com o .exe. `instalador/gerar_instalador.bat` faz o mesmo no PC.
+- Versão instalada (`sys.frozen`): dados em `%LOCALAPPDATA%\PTZ Studio\dados` (`storage._data_dir`;
+  `PTZ_STUDIO_DADOS` sobrepõe). Pelo código-fonte continua `dados/` ao lado do app.py.
+- Player e rastreio param a câmera quando a posição fica velha (`motion.STALE_S` = 0,8 s) ou em erro.
+  Teste: `tests/test_seguranca.py` (usa `SimCamera.mute_inquiries`).
+- Uma instância só (trava em 127.0.0.1:52399); `_on_close` termina com `os._exit(0)` por causa do NDI.
+- Preview limitado a `preview_fps` (padrão 30). NDI: reduz a imagem com 4 canais antes de tirar o alfa
+  (≈10× mais rápido que redimensionar a fatia de 3 canais).
