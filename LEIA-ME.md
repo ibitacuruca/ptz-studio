@@ -13,10 +13,16 @@ O que já faz:
 ## Instalação (Windows) — jeito fácil
 
 1. Baixe o arquivo **`PTZ-Studio-Instalador-....exe`** na página *Releases* do repositório no GitHub.
-2. Dê dois cliques e siga as telas (Avançar, Avançar, Instalar). Não precisa instalar o Python.
+2. Dê dois cliques e siga as telas (Avançar, Avançar, Instalar). Não precisa instalar o Python
+   nem ser administrador do PC.
+   - Se o antivírus (Avast etc.) disser "arquivo suspeito", é porque o instalador é novo e não tem
+     assinatura digital paga. Espere a análise terminar; se ele bloquear, escolha "Abrir mesmo assim".
+   - O Windows pode mostrar "O Windows protegeu o computador": clique em **Mais informações** e
+     depois em **Executar assim mesmo**.
 3. O instalador já:
    - cria o atalho **PTZ Studio** na Área de Trabalho e no menu Iniciar;
-   - libera o programa no firewall do Windows (sem isso as respostas da câmera não chegam);
+   - se instalado como administrador, libera o programa no firewall do Windows. Instalado sem
+     administrador, o Windows pode perguntar sobre o firewall na primeira vez: permita em redes privadas;
    - traz as configurações, calibrações e presets da versão antiga, se ela estiver em
      `Downloads\ptz-studio\ptz-studio\dados`;
    - avisa se falta o **NDI Tools** (gratuito, em <https://ndi.video/tools/>), necessário para o

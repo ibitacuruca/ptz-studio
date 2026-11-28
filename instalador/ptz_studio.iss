@@ -23,7 +23,10 @@ SolidCompression=yes
 WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-PrivilegesRequired=admin
+; instala só para o usuário atual (não pede senha de administrador).
+; Quem for administrador pode escolher "para todos os usuários" na primeira tela.
+PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=dialog
 UninstallDisplayIcon={app}\{#MyAppExe}
 CloseApplications=yes
 
@@ -47,13 +50,13 @@ Name: "{group}\Pasta de dados (presets e calibrações)"; Filename: "{localappda
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExe}"; Tasks: desktopicon
 
 [Run]
-; libera o programa no firewall (redes privadas/domínio): sem isso as respostas da câmera não chegam
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""PTZ Studio"""; Flags: runhidden waituntilterminated
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""PTZ Studio"" dir=in action=allow program=""{app}\{#MyAppExe}"" enable=yes profile=private,domain"; Flags: runhidden waituntilterminated
+; (só na instalação como administrador) libera o programa no firewall (redes privadas/domínio): sem isso as respostas da câmera não chegam
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""PTZ Studio"""; Flags: runhidden waituntilterminated; Check: IsAdminInstallMode
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""PTZ Studio"" dir=in action=allow program=""{app}\{#MyAppExe}"" enable=yes profile=private,domain"; Flags: runhidden waituntilterminated; Check: IsAdminInstallMode
 Filename: "{app}\{#MyAppExe}"; Description: "Abrir o PTZ Studio agora"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""PTZ Studio"""; Flags: runhidden; RunOnceId: "fw"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""PTZ Studio"""; Flags: runhidden; RunOnceId: "fw"; Check: IsAdminInstallMode
 
 [Code]
 function NdiInstalado(): Boolean;
