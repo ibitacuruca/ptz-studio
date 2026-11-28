@@ -1,0 +1,4 @@
+# Dependências do PTZ Studio (instalar com: python -m pip install -r requirements.txt)
+# O vídeo NDI usa o "NDI 6 Runtime/Tools" instalado no Windows (não vem pelo pip).
+numpy>=1.26
+opencv-python>=4.9

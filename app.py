@@ -483,6 +483,8 @@ class App:
             import time as _t
             end = _t.monotonic() + 12
             while _t.monotonic() < end and src.status != "ao vivo" and src.running:
+                if mode == "Automático" and src.not_found:
+                    break                      # nem achou a câmera no NDI: não espera os 12 s
                 _t.sleep(0.3)
             if src.status == "ao vivo":
                 if src.name and self.cfg.get("ndi_name") != src.name:
@@ -491,10 +493,37 @@ class App:
                 return
             st = src.status
             if mode == "Automático" and self.video is src:
-                self.ui(lambda: (self.log(f"NDI não disponível ({st}); usando RTSP."), start_rtsp()))
+                self.ui(lambda: (self.log(f"NDI não disponível ({st}); usando RTSP. "
+                                          "Vou continuar procurando o NDI e volto para ele quando aparecer."),
+                                 start_rtsp(), self._probe_ndi_later(host)))
             elif mode == "NDI" and self.video is src:
                 self.ui(lambda: self.log(f"NDI não disponível ({st})."))
         threading.Thread(target=watch, daemon=True).start()
+
+    def _probe_ndi_later(self, host):
+        """No modo Automático, depois de cair para o RTSP, procura o NDI a cada 30 s e volta
+        para ele quando a câmera aparecer (o NDI tem metade do atraso do RTSP)."""
+        self._ndi_probe_gen = getattr(self, "_ndi_probe_gen", 0) + 1
+        gen = self._ndi_probe_gen
+
+        def probe():
+            import time as _t
+            from ptz.ndi import NDILib, pick_camera_source
+            while True:
+                _t.sleep(30)
+                if gen != self._ndi_probe_gen or not self.cam or \
+                        getattr(self, "_video_kind", None) != "rtsp" or \
+                        self.var_vsource.get() != "Automático":
+                    return
+                try:
+                    names = NDILib.get().find_sources(3.0, extra_ips=host)
+                except Exception:
+                    return
+                if pick_camera_source(names, host):
+                    self.ui(lambda: (self.log("NDI apareceu de novo: voltando para o NDI."),
+                                     self.start_video(host)))
+                    return
+        threading.Thread(target=probe, daemon=True).start()
 
     def change_video_source(self):
         self.cfg["video_source"] = self.var_vsource.get()
@@ -506,8 +535,15 @@ class App:
         v = self.video
         if v is None:
             return
+        # o preview não precisa de 60 quadros/s: limitar (padrão 30) libera o processador
+        # para o NDI e para o rastreio. "preview_fps": 0 no config.json tira o limite.
+        pfps = self.cfg.get("preview_fps", 30)
+        now = time.monotonic()
+        if pfps and now - getattr(self, "_last_preview_t", 0.0) < 1.0 / pfps - 0.004:
+            return
         frame, ts = v.display_frame() if hasattr(v, "display_frame") else v.latest()
         if frame is not None and ts != self._last_frame_ts:
+            self._last_preview_t = now
             self._last_frame_ts = ts
             if self.tracker:
                 frame = self.tracker.draw_overlay(frame.copy())
@@ -1668,9 +1704,40 @@ class App:
         if self.sim:
             self.sim.stop()
         self.root.destroy()
+        # a biblioteca NDI mantém threads próprias vivas: sem isto o processo continuaria
+        # aberto (invisível), recebendo vídeo e pesando no PC
+        os._exit(0)
+
+
+_INSTANCE_LOCK = None
+
+
+def _single_instance():
+    """True se este é o único PTZ Studio aberto. Duas cópias brigam pela porta VISCA."""
+    global _INSTANCE_LOCK
+    import socket
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+    try:
+        s.bind(("127.0.0.1", 52399))
+        s.listen(1)
+    except OSError:
+        s.close()
+        return False
+    _INSTANCE_LOCK = s
+    return True
 
 
 def main():
+    if not _single_instance():
+        r = tk.Tk()
+        r.withdraw()
+        messagebox.showinfo("PTZ Studio", "O PTZ Studio já está aberto.\n\n"
+                            "Procure a janela na barra de tarefas. Duas cópias abertas brigam "
+                            "pela conexão com a câmera.")
+        r.destroy()
+        return
     root = tk.Tk()
     try:
         from ctypes import windll

@@ -29,6 +29,7 @@ except Exception:  # noqa
     cv2 = None
 
 from .calibration import SpeedMapper
+from .motion import STALE_S
 
 
 # ---------------------------------------------------------------------- campo de visão
@@ -644,12 +645,28 @@ class Tracker:
 
     # ---------------------------------------------------------------- controle
     def _control_loop(self):
+        """Roda o laço de controle; se der um erro inesperado, PARA a câmera e recomeça."""
+        while self.running:
+            try:
+                self._control_loop_inner()
+                return
+            except Exception as e:  # noqa
+                try:
+                    self.cam.stop_all()
+                except Exception:
+                    pass
+                self.status = f"erro no controle: {e}"
+                self.log(f"Rastreio: erro no controle ({e}); câmera parada, retomando.")
+                time.sleep(0.5)
+
+    def _control_loop_inner(self):
         # sem "liga-desliga" abaixo da velocidade mínima: isso dá trancos na imagem
         mp = SpeedMapper(self.cal.pan, dither=True, zero_pwm=False)
         mt = SpeedMapper(self.cal.tilt, dither=True, zero_pwm=False)
         tick = 0.04
         last = time.monotonic()
         last_obs_ts = 0.0
+        stale = False
         while self.running:
             now = time.monotonic()
             dt = max(1e-3, now - last)
@@ -657,6 +674,20 @@ class Tracker:
             if not self.following:
                 time.sleep(tick)
                 continue
+            # segurança: sem leitura de posição recente, qualquer correção seria "às cegas"
+            if self.cam.state_age() > STALE_S:
+                if not stale:
+                    stale = True
+                    self._v = [0.0, 0.0]
+                    self._zooming = 0
+                    try:
+                        self.cam.stop_all()
+                    except Exception:
+                        pass
+                self.status = "sem posição da câmera — parado"
+                time.sleep(tick)
+                continue
+            stale = False
             with self._lock:
                 target = self.target
                 obs_ts = self.target_frame_ts

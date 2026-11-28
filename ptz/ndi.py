@@ -149,6 +149,7 @@ class NDISource:
         self.fps = 0.0
         self.running = False
         self.status = "parado"
+        self.not_found = False        # True enquanto a câmera não aparece na rede NDI
         self.transport = "ndi"
         self.jitter_ms = 0.0          # quanto os quadros estão chegando fora de ritmo (média)
         self.trace = None             # lista (chegada, horário da câmera) para diagnóstico
@@ -196,16 +197,26 @@ class NDISource:
             self.running = False
             return
         L = lib.L
+        tries = 0
         while self.running:
             if not self.name:
                 self.status = "procurando a câmera no NDI…"
                 names = lib.find_sources(4.0, extra_ips=self.host)
                 self.name = pick_camera_source(names, self.host)
                 if not self.name:
-                    self.status = "câmera não encontrada no NDI"
-                    self.log("NDI: câmera não encontrada. Fontes vistas: " + (", ".join(names) or "nenhuma"))
-                    self.running = False
-                    return
+                    # não desiste: a câmera pode estar ligando ou a rede pode ter piscado
+                    self.not_found = True
+                    if tries == 0:
+                        self.log("NDI: câmera não encontrada. Fontes vistas: " + (", ".join(names) or "nenhuma")
+                                 + ". Tentando de novo a cada 5 s.")
+                    tries += 1
+                    self.status = "câmera não encontrada no NDI — tentando de novo"
+                    for _ in range(10):
+                        if not self.running:
+                            break
+                        time.sleep(0.5)
+                    continue
+                self.not_found = False
                 self.log(f"NDI: usando a fonte '{self.name}'.")
             rc = _RecvCreate(_Source(self.name.encode("utf-8"), None), COLOR_BGRX_BGRA,
                              self.bandwidth, False, b"PTZ Studio")
@@ -229,6 +240,10 @@ class NDISource:
                     if ft != FRAME_VIDEO:
                         if time.monotonic() - last_ok > 5:
                             self.status = "sem vídeo NDI — reconectando"
+                            if n == 0 and self.frame is None:
+                                # nunca chegou vídeo com o nome salvo: a câmera pode ter mudado de
+                                # nome; procura de novo na próxima volta
+                                self.name = None
                             break
                         continue
                     last_ok = time.monotonic()
@@ -238,8 +253,10 @@ class NDISource:
                         img = buf.reshape(h, stride)[:, : w * 4].reshape(h, w, 4)
                         if w > self.max_width and cv2 is not None:
                             s = self.max_width / w
-                            frame = cv2.resize(img[:, :, :3], (self.max_width, int(h * s)),
-                                               interpolation=cv2.INTER_AREA)
+                            # reduz ANTES de tirar o canal alfa: o OpenCV trabalha bem mais rápido
+                            # com a imagem de 4 canais contínua do que com uma "fatia" de 3 canais
+                            small = cv2.resize(img, (self.max_width, int(h * s)), interpolation=cv2.INTER_AREA)
+                            frame = cv2.cvtColor(small, cv2.COLOR_BGRA2BGR)
                         else:
                             frame = img[:, :, :3].copy()
                     finally:

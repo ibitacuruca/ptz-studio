@@ -11,6 +11,8 @@ from dataclasses import dataclass, field, asdict
 from .calibration import Calibration, SpeedMapper
 
 AXES = ("pan", "tilt", "zoom")
+STALE_S = 0.8          # leitura de posição mais velha que isso: para a câmera
+STALE_ABORT_S = 3.0    # sem posição por mais tempo que isso: interrompe o preset
 
 
 # ---------------------------------------------------------------------- easing
@@ -274,6 +276,7 @@ class Player:
 
             dur = traj.duration / speed
             t_start = time.monotonic()
+            stale_since = None
             while True:
                 if self.stop_event.is_set():
                     break
@@ -281,6 +284,18 @@ class Player:
                 el = now - t_start
                 if el >= dur:
                     break
+                # segurança: sem leitura de posição recente, não dá para corrigir o movimento.
+                # Para a câmera e espera; se demorar demais, desiste do preset.
+                if cam.state_age() > STALE_S:
+                    if stale_since is None:
+                        cam.stop_all()
+                    stale_since = stale_since or now
+                    if now - stale_since > STALE_ABORT_S:
+                        raise RuntimeError("a câmera parou de informar a posição; movimento interrompido")
+                    t_start += s.tick          # "pausa" o relógio do preset enquanto espera
+                    time.sleep(s.tick)
+                    continue
+                stale_since = None
                 st = cam.get_state()
                 # posição planejada no instante em que a leitura foi feita
                 tp_meas = max(0.0, (st.ts - t_start) * speed)
@@ -310,6 +325,13 @@ class Player:
                     cam.goto(round(pe), round(te), round(ze), pan_speed=3, tilt_speed=3)
             if on_progress:
                 on_progress(1.0)
+        except BaseException:
+            # qualquer erro no meio do movimento: a câmera NÃO pode ficar girando sozinha
+            try:
+                cam.stop_all()
+            except Exception:
+                pass
+            raise
         finally:
             self.playing = False
         if errors:
