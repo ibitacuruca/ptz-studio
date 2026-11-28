@@ -1,0 +1,15 @@
+dados/
+__pycache__/
+*.pyc
+*.log
+resultado_*.txt
+
+# saídas de diagnóstico geradas no PC
+diagnostico*.txt
+*.tmp
+*.baixando
+
+# segredos (por precaução)
+.env
+*.key
+*.pem
