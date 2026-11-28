@@ -10,7 +10,7 @@ import cv2
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ptz.video import VideoSource
-from ptz.ndi import NDISource, NDILib, BANDWIDTH_HIGHEST
+from ptz.ndi import hard_exit, NDISource, NDILib, BANDWIDTH_HIGHEST
 
 HOST = sys.argv[1] if len(sys.argv) > 1 else "192.168.10.88"
 DUR = 30
@@ -98,4 +98,4 @@ else:
     print("Correlação baixa: repita com mais movimento na cena.")
 
 sys.stdout.flush()
-os._exit(0)   # a biblioteca do NDI segura o processo aberto; sai na marra
+hard_exit(0)   # a biblioteca do NDI segura o processo aberto; sai na marra

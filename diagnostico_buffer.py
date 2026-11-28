@@ -6,7 +6,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from ptz.ndi import NDISource
+from ptz.ndi import hard_exit, NDISource
 
 HOST = sys.argv[1] if len(sys.argv) > 1 else "192.168.10.88"
 base = os.path.dirname(os.path.abspath(__file__))
@@ -50,4 +50,4 @@ for B in (0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3):
 print(f"\n(RTSP, para comparar: ~600 ms e nenhuma travada)")
 
 sys.stdout.flush()
-os._exit(0)   # a biblioteca do NDI segura o processo aberto; sai na marra
+hard_exit(0)   # a biblioteca do NDI segura o processo aberto; sai na marra
