@@ -1807,7 +1807,31 @@ def _single_instance():
     return True
 
 
+def _setup_crash_log():
+    """Grava erros em dados/erros.log. Na versão instalada não há janela de console, então
+    sem isto um erro fatal fecha o programa sem deixar pista nenhuma."""
+    import faulthandler
+    import sys
+    import traceback
+    path = os.path.join(storage.BASE, "erros.log")
+    try:
+        if os.path.exists(path) and os.path.getsize(path) > 2_000_000:
+            os.replace(path, path + ".antigo")
+        f = open(path, "a", encoding="utf-8", buffering=1)
+    except OSError:
+        return
+    f.write(f"\n===== {time.strftime('%Y-%m-%d %H:%M:%S')} · PTZ Studio {__version__} iniciado =====\n")
+    faulthandler.enable(f, all_threads=True)          # erros "duros" (dentro de DLLs como a do NDI)
+
+    def hook(tp, val, tb):
+        f.write(time.strftime("%H:%M:%S ") + "".join(traceback.format_exception(tp, val, tb)))
+    sys.excepthook = hook
+    threading.excepthook = lambda a: hook(a.exc_type, a.exc_value, a.exc_traceback)
+    tk.Tk.report_callback_exception = lambda self, tp, val, tb: hook(tp, val, tb)
+
+
 def main():
+    _setup_crash_log()
     if not _single_instance():
         r = tk.Tk()
         r.withdraw()
