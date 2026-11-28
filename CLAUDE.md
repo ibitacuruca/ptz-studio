@@ -157,5 +157,11 @@ LEIA-ME.md            manual do usuário (em português)
 - Player e rastreio param a câmera quando a posição fica velha (`motion.STALE_S` = 0,8 s) ou em erro.
   Teste: `tests/test_seguranca.py` (usa `SimCamera.mute_inquiries`).
 - Uma instância só (trava em 127.0.0.1:52399). Para sair, use `ptz.ndi.hard_exit()` (TerminateProcess): no Windows até `os._exit` pode travar dentro da DLL do NDI e deixar o processo "Não respondendo", ainda ligado à câmera (visto no PC em 28/11/2026: 4 cópias antigas penduradas).
+- **NDI trava por causa da câmera, não do PC** (medido em 28/11/2026 com `diagnostico_ndi2.py`): a câmera
+  filma a cada 33 ms, mas o NDI|HX chega em rajadas (pausa de ~0,3 s a cada ~0,7 s), igual com
+  decodificação por CPU ou GPU, sem descarte e com CPU folgada. Ajustes da placa de rede (economia de
+  energia, moderação de interrupção) não mudaram nada. Solução: buffer automático do preview
+  (`NDISource.buffer_auto`, `preview_buffer_auto` no config, padrão ligado) = maior rajada dos últimos
+  20 s + 40 ms (máx. 500 ms). O rastreio continua sem buffer.
 - Preview limitado a `preview_fps` (padrão 30). NDI: reduz a imagem com 4 canais antes de tirar o alfa
   (≈10× mais rápido que redimensionar a fatia de 3 canais).

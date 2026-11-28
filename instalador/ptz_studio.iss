@@ -79,13 +79,14 @@ var
 begin
   if CurStep = ssPostInstall then
   begin
-    { Traz as configurações, calibrações e presets da versão antiga (pasta baixada) }
+    { Traz as configurações, calibrações e presets da versão antiga (pasta baixada).
+      Copia só os arquivos que ainda não existem na versão instalada (não sobrescreve nada). }
     destino := ExpandConstant('{localappdata}\PTZ Studio\dados');
     origem := ExpandConstant('{%USERPROFILE}\Downloads\ptz-studio\ptz-studio\dados');
-    if (not DirExists(destino)) and DirExists(origem) then
+    if DirExists(origem) then
     begin
-      Exec(ExpandConstant('{sys}\xcopy.exe'), '"' + origem + '" "' + destino + '" /E /I /Y /Q', '',
-           SW_HIDE, ewWaitUntilTerminated, rc);
+      Exec(ExpandConstant('{sys}\robocopy.exe'), '"' + origem + '" "' + destino + '" /E /XC /XN /XO /R:1 /W:1 /NJH /NJS /NP',
+           '', SW_HIDE, ewWaitUntilTerminated, rc);
     end;
     if not NdiInstalado() then
       MsgBox('O NDI não foi encontrado neste computador.' + #13#10 + #13#10 +

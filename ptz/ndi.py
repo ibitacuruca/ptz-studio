@@ -200,6 +200,12 @@ class NDISource:
         # pequeno atraso fixo; absorve rajadas na rede e engasgos do próprio programa.
         # O rastreio não usa o buffer (usa latest(), o quadro mais novo).
         self.buffer_s = 0.10
+        # buffer automático: mede as "rajadas" da câmera (quanto cada quadro chega atrasado em
+        # relação ao ritmo em que foi filmado) e usa um buffer só do tamanho necessário.
+        # Esta câmera entrega o NDI|HX aos trancos (pausas de ~0,3 s), embora filme certinho.
+        self.buffer_auto = False
+        self.buffer_max_s = 0.5
+        self._jit_hist = collections.deque()
         self._buf = collections.deque()
         self._shown = (None, 0.0)
 
@@ -231,6 +237,21 @@ class NDISource:
         elif self._buf and now - self._shown[1] > self.buffer_s + 0.5:
             self._shown = (self._buf[-1][1], self._buf[-1][2])   # relógio desalinhado: não congela
         return self._shown
+
+    def _auto_buffer(self, now, jit):
+        """Buffer = maior atraso de rajada dos últimos 20 s + folga. Sobe na hora (para não
+        travar) e desce devagar (para não ficar mudando o atraso do preview)."""
+        jh = self._jit_hist
+        jh.append((now, jit))
+        while jh and now - jh[0][0] > 20.0:
+            jh.popleft()
+        if len(jh) < 30:
+            return
+        need = min(self.buffer_max_s, max(j for _, j in jh) + 0.04)
+        if need > self.buffer_s:
+            self.buffer_s = need
+        else:
+            self.buffer_s = max(need, self.buffer_s - 0.0005)   # ~15 ms por segundo a 30 q/s
 
     def _loop(self):
         try:
@@ -323,6 +344,8 @@ class NDISource:
                             hist.popleft()
                         dmin = min(x[1] for x in hist)
                         jit = d - dmin
+                        if self.buffer_auto:
+                            self._auto_buffer(arrival, jit)
                         if jit < 1.5:
                             mean_j = 0.98 * mean_j + 0.02 * jit
                             fts = arrival - jit + mean_j     # mantém o atraso médio, tira a rajada

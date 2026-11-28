@@ -117,7 +117,10 @@ class Camera:
                 if fails > 10:
                     self.connected = False
             elapsed = time.monotonic() - t_start
-            time.sleep(max(0.0, period - elapsed))
+            # sempre solta a conexão um instante: sem isso, quando a câmera não responde, as
+            # consultas (que esperam até o tempo limite) seguram a conexão sem parar e um
+            # comando de PARAR pode demorar a sair
+            time.sleep(max(0.01 if fails == 0 else 0.05, period - elapsed))
 
     def get_state(self) -> PTZState:
         with self._state_lock:

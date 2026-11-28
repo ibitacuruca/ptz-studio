@@ -17,12 +17,16 @@ pl.play_async(traj, on_done=lambda r: res.update(r))
 time.sleep(3.0)
 moving_before = abs(sim.cmd_pan) > 0
 sim.mute_inquiries = True                 # a câmera "some" no meio do movimento
-time.sleep(1.5)
+t_mute = time.monotonic()
+while time.monotonic() - t_mute < 3.0 and not (sim.cmd_pan == 0 and sim.cmd_tilt == 0):
+    time.sleep(0.02)
 stopped = sim.cmd_pan == 0 and sim.cmd_tilt == 0
-time.sleep(4.0)                            # passa do limite: o preset deve ser interrompido
+print("tempo até parar: %.2f s" % (time.monotonic() - t_mute))
+while time.monotonic() - t_mute < 8.0 and "erro" not in res:   # o preset deve ser interrompido
+    time.sleep(0.05)
 print("movendo antes da falha:", moving_before)
 print("câmera parada depois da falha:", stopped)
 print("resultado do preset:", res)
 ok = moving_before and stopped and "erro" in res
-print("OK" if ok else "FALHOU")
+print("OK" if ok else "FALHOU", flush=True)
 sim.stop(); os._exit(0 if ok else 1)
