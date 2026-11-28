@@ -24,7 +24,7 @@ O que já faz:
    - se instalado como administrador, libera o programa no firewall do Windows. Instalado sem
      administrador, o Windows pode perguntar sobre o firewall na primeira vez: permita em redes privadas;
    - traz as configurações, calibrações e presets da versão antiga, se ela estiver em
-     `Downloads\ptz-studio\ptz-studio\dados`;
+     `Downloads\ptz-studio\ptz-studio\dados` (só os arquivos que faltam; não sobrescreve nada);
    - avisa se falta o **NDI Tools** (gratuito, em <https://ndi.video/tools/>), necessário para o
      preview com menos atraso.
 
