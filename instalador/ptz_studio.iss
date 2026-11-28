@@ -54,6 +54,8 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExe}"; Tasks: deskto
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""PTZ Studio"""; Flags: runhidden waituntilterminated; Check: IsAdminInstallMode
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""PTZ Studio"" dir=in action=allow program=""{app}\{#MyAppExe}"" enable=yes profile=private,domain"; Flags: runhidden waituntilterminated; Check: IsAdminInstallMode
 Filename: "{app}\{#MyAppExe}"; Description: "Abrir o PTZ Studio agora"; Flags: nowait postinstall skipifsilent
+; atualização pelo botão "Atualizar…" (modo automático): reabre o programa sozinho
+Filename: "{app}\{#MyAppExe}"; Flags: nowait; Check: WizardSilent
 
 [UninstallRun]
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""PTZ Studio"""; Flags: runhidden; RunOnceId: "fw"; Check: IsAdminInstallMode

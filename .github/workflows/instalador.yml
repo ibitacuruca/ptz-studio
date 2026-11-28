@@ -41,6 +41,10 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF#refs/tags/v}"; else v="1.0.${GITHUB_RUN_NUMBER}"; fi
           echo "v=$v" >> "$GITHUB_OUTPUT"
 
+      - name: Gravar a versão no programa
+        shell: bash
+        run: echo '__version__ = "${{ steps.ver.outputs.v }}"' > ptz/version.py
+
       - name: Empacotar (PyInstaller)
         run: python -m PyInstaller --noconfirm --clean --windowed --name "PTZ Studio" --collect-submodules ptz app.py
 

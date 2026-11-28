@@ -13,7 +13,8 @@ from ptz.camera import Camera
 from ptz.calibration import Calibration, run_calibration
 from ptz.motion import (EASINGS, Keyframe, MotionPreset, Player, PlayerSettings,
                         Recorder, keyframes_to_trajectory)
-from ptz import storage
+from ptz import storage, updater
+from ptz.version import __version__
 from ptz.video import VideoSource, HAVE_CV2, frame_to_ppm
 if HAVE_CV2:
     from ptz.tracking import Tracker, TrackSettings, FovModel, FRAMINGS, calibrate_fov
@@ -53,7 +54,7 @@ class App:
         self._last_frame_ts = 0
         self._photo = None
 
-        root.title("PTZ Studio — NEOiD")
+        root.title(f"PTZ Studio — NEOiD  (versão {__version__})")
         root.configure(bg=BG)
         root.geometry("1340x980")
         root.minsize(1100, 820)
@@ -66,6 +67,7 @@ class App:
         root.after(16, self._preview_loop)
         self.start_gamepad()
         self.log("Pronto. Informe o IP da câmera e clique em Conectar.")
+        root.after(4000, lambda: self.check_update(quiet=True))
         if not self.cal.calibrated:
             self.log("Atenção: velocidades ainda não calibradas — rode 'Calibrar velocidades' "
                      "depois de conectar, para movimentos precisos.")
@@ -120,6 +122,8 @@ class App:
         self.btn_connect = ttk.Button(top, text="Conectar", style="Accent.TButton", command=self.toggle_connect)
         self.btn_connect.pack(side="left")
         ttk.Button(top, text="Usar simulador", command=self.start_simulator).pack(side="left", padx=6)
+        self.btn_update = ttk.Button(top, text="Atualizar…", command=self.check_update)
+        self.btn_update.pack(side="right", padx=(10, 0))
         self.lbl_status = tk.Label(top, text="● desconectado", bg=BG, fg=RED, font=("Segoe UI", 10, "bold"))
         self.lbl_status.pack(side="left", padx=12)
         self.lbl_pos = tk.Label(top, text="Pan —   Tilt —   Zoom —", bg=BG, fg=MUTED, font=("Consolas", 11))
@@ -525,6 +529,63 @@ class App:
                                      self.start_video(host)))
                     return
         threading.Thread(target=probe, daemon=True).start()
+
+    # ================================================================== atualização
+    def check_update(self, quiet=False):
+        """Confere no GitHub se há versão nova. quiet=True (ao abrir): só avisa no registro."""
+        def work():
+            try:
+                info = updater.check_latest()
+            except PermissionError:
+                if not quiet:
+                    self.ui(lambda: self._update_fallback("Não consegui consultar as versões sem login. "
+                                                          "Vou abrir a página de versões no navegador."))
+                return
+            except Exception as e:  # noqa
+                if not quiet:
+                    self.ui(lambda: messagebox.showwarning("Atualizar", f"Não consegui verificar agora ({e}).\n"
+                                                           "Confira a internet e tente de novo."))
+                return
+            newer = updater.is_newer(info["version"])
+            if quiet:
+                if newer:
+                    self.ui(lambda: (self.log(f"Nova versão {info['version']} disponível: clique em Atualizar…"),
+                                     self.btn_update.configure(text=f"Atualizar para {info['version']}",
+                                                               style="Accent.TButton")))
+                return
+            self.ui(lambda: self._offer_update(info, newer))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _update_fallback(self, msg):
+        messagebox.showinfo("Atualizar", msg)
+        updater.open_page()
+
+    def _offer_update(self, info, newer):
+        if not newer:
+            messagebox.showinfo("Atualizar", f"Você já está na versão mais nova ({__version__}).")
+            return
+        if not updater.is_installed() or not info["url"]:
+            self._update_fallback(f"Versão {info['version']} disponível. Vou abrir a página para baixar.")
+            return
+        if self.player and self.player.playing or (self.tracker and self.tracker.following):
+            messagebox.showwarning("Atualizar", "Pare o preset/rastreio antes de atualizar.")
+            return
+        if not messagebox.askyesno("Atualizar", f"Versão {info['version']} disponível (você tem {__version__}).\n\n"
+                                   "Baixar e instalar agora? O programa vai fechar e abrir de novo sozinho. "
+                                   "Presets e calibrações são mantidos.\n\nNão faça isso durante o culto."):
+            return
+        self.btn_update.configure(state="disabled", text="Baixando… 0%")
+
+        def work():
+            try:
+                path = updater.download(info["url"], progress=lambda f: self.ui(
+                    lambda: self.btn_update.configure(text=f"Baixando… {int(f * 100)}%")))
+            except Exception as e:  # noqa
+                self.ui(lambda: (self.btn_update.configure(state="normal", text="Atualizar…"),
+                                 messagebox.showerror("Atualizar", f"O download falhou ({e}).")))
+                return
+            self.ui(lambda: (updater.run_installer(path), self._on_close()))
+        threading.Thread(target=work, daemon=True).start()
 
     def change_video_source(self):
         self.cfg["video_source"] = self.var_vsource.get()
