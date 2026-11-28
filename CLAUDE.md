@@ -156,6 +156,6 @@ LEIA-ME.md            manual do usuário (em português)
   `PTZ_STUDIO_DADOS` sobrepõe). Pelo código-fonte continua `dados/` ao lado do app.py.
 - Player e rastreio param a câmera quando a posição fica velha (`motion.STALE_S` = 0,8 s) ou em erro.
   Teste: `tests/test_seguranca.py` (usa `SimCamera.mute_inquiries`).
-- Uma instância só (trava em 127.0.0.1:52399); `_on_close` termina com `os._exit(0)` por causa do NDI.
+- Uma instância só (trava em 127.0.0.1:52399). Para sair, use `ptz.ndi.hard_exit()` (TerminateProcess): no Windows até `os._exit` pode travar dentro da DLL do NDI e deixar o processo "Não respondendo", ainda ligado à câmera (visto no PC em 28/11/2026: 4 cópias antigas penduradas).
 - Preview limitado a `preview_fps` (padrão 30). NDI: reduz a imagem com 4 canais antes de tirar o alfa
   (≈10× mais rápido que redimensionar a fatia de 3 canais).

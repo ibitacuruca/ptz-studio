@@ -11,7 +11,7 @@ import cv2
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ptz.srt import SRTSource, HAVE_AV
-from ptz.ndi import NDISource
+from ptz.ndi import hard_exit, NDISource
 from ptz.video import VideoSource
 
 HOST = sys.argv[1] if len(sys.argv) > 1 else "192.168.10.88"
@@ -105,4 +105,4 @@ if min(c1, c2) >= 0.3:
     print("Atraso do SRT salvo.")
 
 sys.stdout.flush()
-os._exit(0)   # a biblioteca do NDI segura o processo aberto; sai na marra
+hard_exit(0)   # a biblioteca do NDI segura o processo aberto; sai na marra

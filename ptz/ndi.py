@@ -63,6 +63,27 @@ BANDWIDTH_HIGHEST = 100
 FRAME_VIDEO = 1
 
 
+def hard_exit(code=0):
+    """Encerra o processo NA HORA. No Windows, os._exit() ainda avisa as DLLs carregadas,
+    e a do NDI pode travar nesse aviso: o processo fica "Não respondendo", invisível,
+    ainda conectado à câmera. TerminateProcess não passa por isso."""
+    try:
+        import sys as _s
+        _s.stdout.flush()
+        _s.stderr.flush()
+    except Exception:
+        pass
+    if sys.platform.startswith("win"):
+        try:
+            k = ctypes.windll.kernel32
+            k.GetCurrentProcess.restype = ctypes.c_void_p
+            k.TerminateProcess.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+            k.TerminateProcess(k.GetCurrentProcess(), code)
+        except Exception:
+            pass
+    os._exit(code)
+
+
 def _find_dll():
     cands = []
     for var in ("NDI_RUNTIME_DIR_V6", "NDI_RUNTIME_DIR_V5"):

@@ -1768,7 +1768,8 @@ class App:
         self.root.destroy()
         # a biblioteca NDI mantém threads próprias vivas: sem isto o processo continuaria
         # aberto (invisível), recebendo vídeo e pesando no PC
-        os._exit(0)
+        from ptz.ndi import hard_exit
+        hard_exit(0)
 
 
 _INSTANCE_LOCK = None

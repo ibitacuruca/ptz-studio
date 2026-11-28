@@ -18,7 +18,7 @@ try:
     import cv2
 except Exception:
     cv2 = None
-from ptz.ndi import (NDILib, pick_camera_source, _RecvCreate, _Source, _VideoFrame, _MetadataFrame,
+from ptz.ndi import (hard_exit, NDILib, pick_camera_source, _RecvCreate, _Source, _VideoFrame, _MetadataFrame,
                      _Performance, HWACCEL_ON, BANDWIDTH_HIGHEST, BANDWIDTH_LOWEST, FRAME_VIDEO)
 
 HOST = sys.argv[1] if len(sys.argv) > 1 else "192.168.10.88"
@@ -34,7 +34,7 @@ print("Fontes NDI:", names)
 if not name:
     print("Câmera não encontrada no NDI.")
     sys.stdout.flush()
-    os._exit(1)
+    hard_exit(1)
 print("Usando:", name)
 print("Processador: %d núcleos lógicos" % os.cpu_count())
 print()
@@ -120,4 +120,4 @@ print("Como ler: se 'NA CÂMERA' já tem pausas, o problema vem da câmera/rede.
 print("Se 'NA CÂMERA' é regular mas 'CHEGADA no PC' tem pausas ou há descartes, o PC não está")
 print("dando conta de decodificar; compare 1 (processador) com 2 (placa de vídeo).")
 sys.stdout.flush()
-os._exit(0)   # a biblioteca do NDI segura o processo aberto; sai na marra
+hard_exit(0)   # a biblioteca do NDI segura o processo aberto; sai na marra
