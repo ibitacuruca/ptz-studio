@@ -141,8 +141,10 @@ ptz/sim_camera.py   câmera simulada
 - O NDI precisa do **NDI Tools** instalado no PC.
 - Na câmera, o codificador do stream principal deve ficar em **H264 Perfil Base (Baseline)**.
   Com "Alto Perfil" o preview NDI trava.
-- **Buffer ms** (padrão 100): um pequeno atraso extra só no preview, para ele ficar mais fluido.
-  Use 0 para desligar. O rastreio não usa esse buffer.
+- **Buffer ms**: um pequeno atraso extra só no preview, para ele ficar liso. Com **auto** marcado
+  (padrão), o programa mede os trancos do NDI e escolhe o tamanho sozinho (esta câmera entrega o
+  vídeo aos trancos, com pausas de cerca de 0,3 s, então o buffer fica perto de 350 ms).
+  Desmarque "auto" para escolher à mão (0 = desligado). O rastreio não usa esse buffer.
 - O preview mostra até 30 quadros por segundo, para sobrar processador para o NDI e o rastreio.
 - O PTZ Studio não abre duas vezes: se já estiver aberto, ele avisa.
 

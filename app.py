@@ -179,7 +179,20 @@ class App:
                 self.video.buffer_s = ms / 1000.0
         ttk.Spinbox(vrow, from_=0, to=500, increment=20, textvariable=self.var_vbuf, width=5,
                     command=set_buf).pack(side="left", padx=(4, 2))
-        ttk.Label(vrow, text="ms").pack(side="left", padx=(0, 8))
+        ttk.Label(vrow, text="ms").pack(side="left", padx=(0, 4))
+        # automático (padrão): o programa mede os trancos do NDI e escolhe o buffer sozinho
+        self.var_vbuf_auto = tk.BooleanVar(value=self.cfg.get("preview_buffer_auto", True))
+
+        def set_buf_auto():
+            on = bool(self.var_vbuf_auto.get())
+            self.cfg["preview_buffer_auto"] = on
+            if self.video is not None and hasattr(self.video, "buffer_auto"):
+                self.video.buffer_auto = on
+                if not on:
+                    set_buf()
+            storage.save_config(self.cfg)
+        ttk.Checkbutton(vrow, text="auto", variable=self.var_vbuf_auto,
+                        command=set_buf_auto).pack(side="left", padx=(0, 8))
         self.lbl_vstatus = ttk.Label(vrow, text="", style="Muted.TLabel")
         self.lbl_vstatus.pack(side="left")
         self._build_tracking(f).pack(side="left", fill="both", expand=True, padx=(10, 0))
@@ -480,6 +493,7 @@ class App:
                         hw_accel=self.cfg.get("ndi_hwaccel", True),
                         max_width=640)
         src.buffer_s = self.cfg.get("preview_buffer_ms", 100) / 1000.0
+        src.buffer_auto = self.cfg.get("preview_buffer_auto", True)
         self.log("Abrindo o vídeo da câmera (NDI)…")
         self._use_video(src, "ndi")
         src.start()
@@ -631,7 +645,8 @@ class App:
             else:
                 txt = f"{kind} ao vivo · {fw}x{fh} · {v.fps:.0f} fps · atraso ~{float(self.var_latency.get()):.2f} s"
                 if hasattr(v, "buffer_s") and v.buffer_s > 0:
-                    txt += f" (preview +{int(v.buffer_s * 1000)} ms de buffer)"
+                    txt += (f" (preview +{int(v.buffer_s * 1000)} ms de buffer"
+                            f"{' automático' if getattr(v, 'buffer_auto', False) else ''})")
         self.lbl_vstatus.config(text=txt)
         if self.tracker and not self._track_starting and not self.fov_stop:
             t = self.tracker
