@@ -285,7 +285,8 @@ class App:
             try:
                 from ptz.detector import ensure_model, PersonDetector
                 path = ensure_model(storage.MODELS_DIR, log=lambda m: self.ui(lambda: self.log(m)))
-                det = PersonDetector(path)
+                det = PersonDetector(path, auto_gpu=self.cfg.get("detector_gpu", True),
+                                     log=lambda m: self.ui(lambda: self.log(m)))
                 s = TrackSettings()
                 tr = Tracker(self.cam, getattr(self, "track_video", None) or self.video, det, self.cal, self.fov, s,
                              log=lambda m: self.ui(lambda: self.log(m)))

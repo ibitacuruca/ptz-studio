@@ -110,6 +110,13 @@ LEIA-ME.md            manual do usuário (em português)
   Detecção de corte pelas frações f1/f3.
 - Zoom automático só aproxima com a pessoa bem enquadrada e a câmera parada (velocidade 0), com
   intervalos mínimos. Zoom e tilt são coordenados para não ficar "bombeando".
+- Antecipação adaptativa (desde 28/11/2026): `feedforward` 0,5 sobe até `feedforward_max` 0,9 quando a
+  caminhada é firme (R² da regressão de 0,8 s), cai para 0,3×0,5 quando a velocidade dos últimos 0,35 s
+  mostra que a pessoa está parando/virando; frenagem até `brake_ratio` 1,8× a aceleração. Saindo pela
+  lateral do quadro na direção do movimento, a câmera continua indo atrás por `exit_follow_s` (2 s).
+  Reencontro: com uma única pessoa plausível na cena, aceita roupa com distância < 0,45 (luz do palco).
+  `tests/test_saida.py` mede o tempo com a pessoa fora do quadro.
+- Detector: mede CPU × OpenCL (placa de vídeo) ao iniciar e usa o mais rápido (`detector_gpu` no config).
 - SpeedMapper com dither e `zero_pwm=False` no rastreio; velocidade mínima de arrasto perto do alvo.
   **As correções precisam ser suaves**: é exigência explícita do usuário.
 
@@ -118,7 +125,8 @@ LEIA-ME.md            manual do usuário (em português)
 - Dependências: Python 3.11+, `opencv-python`, `numpy`. NDI exige o NDI 6 Tools/Runtime instalado.
   PyAV está instalado, mas não é necessário.
 - **Rode os testes do simulador depois de mexer em tracking/camera/calibration/motion**:
-  `python tests/test_sim.py`, `test_tracking.py`, `test_multi.py`, `test_pregador.py`, `test_image.py`.
+  `python tests/test_sim.py`, `test_tracking.py`, `test_multi.py`, `test_pregador.py`, `test_image.py`,
+  `test_seguranca.py`, `test_saida.py`.
   Eles imprimem métricas (erro, inversões, tempo com a cabeça cortada). Compare antes e depois.
 - Teste rápido de comunicação: `python teste_conexao.py 192.168.10.88` (a câmera mexe um pouco).
 - **Não mova a câmera durante culto ou transmissão.** Calibrações (velocidade, campo de visão,

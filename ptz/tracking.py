@@ -266,10 +266,13 @@ class TrackSettings:
     deadzone_y: float = 0.10
     gain: float = 1.6             # 1/s: quão rápido corrige o erro
     feedforward: float = 0.5      # quanto da velocidade de quem anda é antecipado
+    feedforward_max: float = 0.9  # ... quando a pessoa anda firme numa direção (antecipação adaptativa)
     accel: float = 0.6            # quadros/s²: limite de aceleração (arranque/parada suaves)
+    brake_ratio: float = 1.8      # frenagem até 1,8x mais forte que o arranque (para não passar do ponto)
     max_speed: float = 0.7        # quadros/s: limite de velocidade
     video_latency: float = 0.5    # s: atraso do vídeo RTSP (medido na calibração)
     lost_timeout: float = 1.2     # s sem ver o alvo -> para
+    exit_follow_s: float = 2.0    # s indo atrás de quem saiu pela lateral do quadro
     min_conf: float = 0.40
 
 
@@ -424,6 +427,8 @@ class Tracker:
         self._moving = [False, False]
         self._zooming = 0
         self._zoom_speed = 1
+        self._ff = self.s.feedforward
+        self._exiting = False
         self._obs = collections.deque()
         self._obs_tid = None
         self._vy_since = None
@@ -636,7 +641,12 @@ class Tracker:
                     continue
             scored.append((ad, t))
         scored.sort(key=lambda x: x[0])
-        if scored and scored[0][0] < 0.30 and (len(scored) == 1 or scored[1][0] - scored[0][0] > 0.08):
+        # uma única pessoa plausível por perto (e confirmada): aceita uma roupa "parecida"
+        # (a luz do palco muda a cor); com mais de uma, exige roupa bem compatível
+        single_ok = (len(scored) == 1 and len(visible) == 1 and scored[0][1].confirmed
+                     and scored[0][0] < 0.45 and ref_cx is not None)
+        if scored and (single_ok or (scored[0][0] < 0.30 and
+                                     (len(scored) == 1 or scored[1][0] - scored[0][0] > 0.08))):
             t = scored[0][1]
             self.log(f"Alvo reencontrado (pessoa #{t.id}, roupa compatível).")
             ref = self.target_ref
@@ -698,8 +708,10 @@ class Tracker:
             framing = FRAMINGS.get(self.s.framing, FRAMINGS["Americano (joelhos)"])
             if target is None:
                 self.status = "procurando pessoa…"
+                self._exiting = False
                 self._zooming = 0
-            elif now - seen > self.s.lost_timeout:
+            elif now - seen > (self.s.exit_follow_s if self._exiting else self.s.lost_timeout):
+                self._exiting = False
                 self.status = ("alvo fora de vista — abrindo o zoom" if self.s.auto_zoom
                                else "alvo fora de vista — aguardando")
                 # perdeu: abre o zoom devagar para reencontrar (se o zoom automático estiver ligado)
@@ -736,6 +748,7 @@ class Tracker:
                 # ---- 2) horizontal: mediana das 3 últimas (mata pulos de um quadro) + velocidade por regressão
                 wx = _median([o["wx"] for o in last3])
                 vx = 0.0
+                fit = 0.0                       # 0..1: quão "reta" é a caminhada (R² da regressão)
                 win = [o for o in obs if obs[-1]["ts"] - o["ts"] < 0.8]
                 if len(win) >= 4:
                     mt_ = sum(o["ts"] for o in win) / len(win)
@@ -743,11 +756,44 @@ class Tracker:
                     den = sum((o["ts"] - mt_) ** 2 for o in win)
                     if den > 0:
                         vx = sum((o["ts"] - mt_) * (o["wx"] - mx_) for o in win) / den
+                        ss = sum((o["wx"] - mx_) ** 2 for o in win)
+                        res = sum((o["wx"] - mx_ - vx * (o["ts"] - mt_)) ** 2 for o in win)
+                        fit = max(0.0, 1.0 - res / ss) if ss > 0 else 0.0
                 vmax = 0.6 * pw
                 vx = max(-vmax, min(vmax, vx))
                 self.target_vel = (vx, 0.0)
-                age = min(0.6, now - obs[-1]["ts"]) if obs else 0.0
-                cx_target = wx + vx * age * self.s.feedforward
+                # antecipação adaptativa: quem anda firme numa direção é antecipado quase todo
+                # (compensa o atraso do vídeo); movimento hesitante/parado, só um pouco
+                walking = len(win) >= 6 and abs(vx) > 0.04 * pw
+                # parando ou virando: a velocidade dos últimos ~0,35 s já caiu ou mudou de lado.
+                # Aí antecipa MENOS que o normal, para a câmera não passar do ponto.
+                short = [o for o in obs if obs[-1]["ts"] - o["ts"] < 0.35]
+                braking = False
+                if len(short) >= 3 and abs(vx) > 0.04 * pw:
+                    ms_ = sum(o["ts"] for o in short) / len(short)
+                    mxs = sum(o["wx"] for o in short) / len(short)
+                    dens = sum((o["ts"] - ms_) ** 2 for o in short)
+                    if dens > 0:
+                        vs = sum((o["ts"] - ms_) * (o["wx"] - mxs) for o in short) / dens
+                        braking = vs * vx < 0 or abs(vs) < 0.5 * abs(vx)
+                ff = self.s.feedforward
+                if braking:
+                    ff = 0.3 * self.s.feedforward
+                elif walking:
+                    ff = ff + (self.s.feedforward_max - ff) * max(0.0, min(1.0, (fit - 0.6) / 0.3))
+                self._ff = ff
+                # saindo pela lateral do quadro na direção em que anda: a câmera continua indo
+                # atrás dela (em vez de parar e esperar) por até exit_follow_s
+                lo = obs[-1] if obs else None
+                self._exiting = bool(lo and walking and not braking and lo["cut_side"] and
+                                     ((target[2] > 0.99 and vx > 0) or (target[0] < 0.01 and vx < 0)))
+                age_max = self.s.exit_follow_s if self._exiting else 0.6
+                age = min(age_max, now - obs[-1]["ts"]) if obs else 0.0
+                if self._exiting:
+                    ff = max(ff, self.s.feedforward_max)
+                    self._ff = ff
+                    self.status = "seguindo (pessoa saindo do quadro)"
+                cx_target = wx + vx * age * ff
                 # ---- 3) vertical: posição robusta da cabeça
                 #   Braços levantados só aumentam a caixa PARA CIMA; o púlpito só corta embaixo.
                 #   Então a cabeça é o percentil 35 do topo (em coordenadas do palco) nos últimos 3 s:
@@ -805,7 +851,7 @@ class Tracker:
                         self._moving[1] = False
                 g = min(self.s.gain, 0.75 / max(0.1, self.s.video_latency))
                 if self._moving[0]:
-                    want[0] = g * err[0] + self.s.feedforward * vx
+                    want[0] = g * err[0] + self._ff * vx
                 if self._moving[1]:
                     # vertical: calmo e sem antecipação; acompanhando o zoom, um pouco mais firme
                     want[1] = (0.8 if fast_v else 0.4) * g * err[1]
@@ -853,7 +899,10 @@ class Tracker:
                     want[k] = math.copysign(vmin[k], want[k])
             for k in range(2):
                 w_ = max(-lim[k], min(lim[k], want[k]))
-                self._v[k] += max(-acc[k], min(acc[k], w_ - self._v[k]))
+                # frear pode ser um pouco mais forte que arrancar: evita passar do ponto quando a
+                # pessoa para, sem tranco (continua sendo uma rampa)
+                a_ = acc[k] * (self.s.brake_ratio if abs(w_) < abs(self._v[k]) or w_ * self._v[k] < 0 else 1.0)
+                self._v[k] += max(-a_, min(a_, w_ - self._v[k]))
                 if want[k] == 0 and abs(self._v[k]) < acc[k]:
                     self._v[k] = 0.0
             pd, pl = mp.choose(self._v[0])

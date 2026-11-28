@@ -67,7 +67,7 @@ def ensure_model(folder, log=print):
 
 
 class PersonDetector:
-    def __init__(self, model_path, conf=0.40, nms=0.45, threads=6):
+    def __init__(self, model_path, conf=0.40, nms=0.45, threads=6, auto_gpu=True, log=None):
         cv2.setNumThreads(threads)
         self.net = cv2.dnn.readNet(model_path)
         self.conf = conf
@@ -83,6 +83,45 @@ class PersonDetector:
         self.grids = np.concatenate(grids, 0).astype(np.float32)
         self.expanded_strides = np.concatenate(strides, 0).astype(np.float32)
         self.last_ms = 0.0
+        self.backend = "processador"
+        if auto_gpu:
+            self._pick_fastest(log or (lambda m: None))
+
+    def _bench(self, runs=4):
+        blob = np.zeros((1, 3, self.size, self.size), np.float32)
+        self.net.setInput(blob)
+        self.net.forward()                      # a 1ª execução compila/aquece; não conta
+        t0 = time.perf_counter()
+        for _ in range(runs):
+            self.net.setInput(blob)
+            self.net.forward()
+        return (time.perf_counter() - t0) / runs * 1000
+
+    def _pick_fastest(self, log):
+        """Mede o detector no processador e na placa de vídeo (OpenCL, se houver) e fica com
+        o mais rápido. Placa de vídeo livre = mais quadros por segundo e processador folgado."""
+        try:
+            cpu_ms = self._bench()
+        except Exception:
+            return
+        best = ("processador", cv2.dnn.DNN_TARGET_CPU, cpu_ms)
+        try:
+            have_cl = cv2.ocl.haveOpenCL()
+        except Exception:
+            have_cl = False
+        if have_cl:
+            for name, target in (("placa de vídeo", cv2.dnn.DNN_TARGET_OPENCL),
+                                 ("placa de vídeo (FP16)", cv2.dnn.DNN_TARGET_OPENCL_FP16)):
+                try:
+                    self.net.setPreferableTarget(target)
+                    ms = self._bench()
+                    if ms < best[2] * 0.85:
+                        best = (name, target, ms)
+                except Exception:
+                    pass
+        self.net.setPreferableTarget(best[1])
+        self.backend = best[0]
+        log(f"Detector de pessoas: {best[0]} ({best[2]:.0f} ms por quadro; processador {cpu_ms:.0f} ms).")
 
     def detect(self, frame):
         """Retorna [(x1, y1, x2, y2, score), ...] em pixels do quadro (só pessoas)."""
