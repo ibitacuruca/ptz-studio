@@ -473,6 +473,7 @@ class App:
         # NDI em qualidade total: com o perfil Base no codificador da câmera ele ficou
         # fluido (0 pausas) e com ~0,3 s de atraso, contra ~0,6 s do RTSP
         src = NDISource(name=self.cfg.get("ndi_name"), host=host, log=log, bandwidth=BANDWIDTH_HIGHEST,
+                        hw_accel=self.cfg.get("ndi_hwaccel", True),
                         max_width=640)
         src.buffer_s = self.cfg.get("preview_buffer_ms", 100) / 1000.0
         self.log("Abrindo o vídeo da câmera (NDI)…")
