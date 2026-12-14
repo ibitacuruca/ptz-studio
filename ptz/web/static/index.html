@@ -80,6 +80,11 @@
       <hr>
       <button id="btnCalib">Calibrar velocidades…</button>
       <div id="calibInfo" class="muted small"></div>
+      <hr>
+      <button id="btnImport">Importar dados do PC…</button>
+      <input id="importFiles" type="file" multiple accept=".json" class="hidden">
+      <p class="muted small">Traz calibrações, campo de visão, atraso e presets do programa do PC.
+        Selecione os arquivos .json da pasta <b>dados</b> do PC.</p>
       <p class="muted small">Segure as setas (mouse ou dedo). Teclado: setas movem, + e − dão zoom,
         F1–F12 tocam presets, Esc para tudo.</p>
     </div>
@@ -137,6 +142,7 @@
 
     <!-- ================= RASTREIO ================= -->
     <div class="tab hidden" id="tab-track">
+      <div id="trWarn" class="warn hidden"></div>
       <button id="btnFollow" class="accent wide">▶ Seguir pessoa</button>
       <label class="check"><input id="trDetect" type="checkbox"> Mostrar pessoas detectadas (sem mover)</label>
       <button id="btnRelease">Soltar alvo (escolher outro)</button>

@@ -102,3 +102,4 @@ table.map button.learning { background: var(--amber); color: #000; }
 
 .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #3a1f22;
   border: 1px solid var(--red); padding: 10px 16px; border-radius: 8px; max-width: 80vw; z-index: 10; }
+.warn { background: #3d2f12; border: 1px solid var(--amber); border-radius: 6px; padding: 7px 9px; margin-bottom: 8px; font-size: 13px; }

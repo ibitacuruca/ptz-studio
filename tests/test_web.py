@@ -234,6 +234,19 @@ async def main():
         check("salvar configuração do videogame", cfg2["settings"]["deadzone"] == 0.2
               and cfg2["mapping"]["buttons"] == {"0": "home"})
 
+        # ---- importar dados do PC
+        import json as _json
+        fov = {"calibrated": True, "latency": 0.6, "table": {"0": [920.0, 518.0], "16384": [40.0, 22.0]}}
+        fd = aiohttp.FormData()
+        fd.add_field("arquivos", _json.dumps(fov).encode(), filename="campo_de_visao.json")
+        fd.add_field("arquivos", _json.dumps([]).encode(), filename="presets.json")
+        fd.add_field("arquivos", b"oi", filename="outra_coisa.txt")
+        r = await http.post(base + "/api/importar", data=fd)
+        d = await r.json()
+        check("importar dados do PC", d["ok"] and d["data"]["fov_calibrated"]
+              and sorted(d["data"]["importados"]) == ["campo_de_visao.json", "presets.json"]
+              and studio.fov.at(0) == (920.0, 518.0) and studio.presets == [], str(d))
+
         await ws.close()
     await runner.cleanup()
     ok = all(results)

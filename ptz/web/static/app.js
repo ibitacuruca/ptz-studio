@@ -131,6 +131,12 @@ function onState(s) {
   $("trDetect").checked = t.loaded || t.starting;
   $("trInfo").textContent = s.busy === "fov" ? s.progress.label : (t.info || (s.fov_calibrated ? "Campo de visão calibrado ✓" : ""));
   $("btnFov").textContent = s.busy === "fov" ? "Cancelar calibração" : "Calibrar campo de visão…";
+  const faltam = [];
+  if (!s.fov_calibrated) faltam.push("o campo de visão");
+  if (!s.calibrated) faltam.push("as velocidades");
+  $("trWarn").classList.toggle("hidden", !faltam.length);
+  $("trWarn").textContent = faltam.length ? `Falta calibrar ${faltam.join(" e ")}. Sem isso o rastreio perde e troca de pessoa. ` +
+    `Use "Importar dados do PC…" (aba Controle) ou rode as calibrações (fora do culto).` : "";
   const tc = s.track_cfg;
   if (notEditing($("trFraming"))) $("trFraming").value = tc.framing;
   $("trAutoZoom").checked = tc.auto_zoom;
@@ -226,6 +232,22 @@ $("btnCalib").onclick = () => {
   if (S.state && S.state.busy === "calib") return fire("stop");
   if (confirm("A câmera vai girar para os lados, para cima e dar zoom por cerca de 1 a 2 minutos, para medir as velocidades reais.\n\nEvite fazer isso com a câmera no ar.\n\nContinuar?"))
     fire("calibrate_speeds");
+};
+
+// importar a pasta "dados" do PC
+$("btnImport").onclick = () => $("importFiles").click();
+$("importFiles").onchange = async () => {
+  const fl = $("importFiles").files;
+  if (!fl.length) return;
+  const fd = new FormData();
+  for (const f of fl) fd.append("arquivos", f, f.name);
+  try {
+    const r = await fetch("/api/importar", { method: "POST", body: fd }).then((x) => x.json());
+    if (!r.ok) return toast(r.error);
+    const d = r.data;
+    toast(d.importados.length ? `Importado: ${d.importados.join(", ")}` : "Nenhum arquivo do PTZ Studio entre os selecionados.");
+  } catch (e) { toast("Falha ao enviar os arquivos."); }
+  $("importFiles").value = "";
 };
 
 // teclado

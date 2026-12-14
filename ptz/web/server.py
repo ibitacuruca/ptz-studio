@@ -95,6 +95,26 @@ class WebApp:
         return web.FileResponse(os.path.join(STATIC, "index.html"),
                                 headers={"Cache-Control": "no-cache"})
 
+    async def api_import(self, request):
+        """Recebe os arquivos da pasta "dados" do PC (formulário com vários arquivos)."""
+        files = {}
+        reader = await request.multipart()
+        while True:
+            part = await reader.next()
+            if part is None:
+                break
+            if part.filename:
+                data = await part.read(decode=False)
+                if len(data) > 20 * 1024 * 1024:
+                    return web.json_response({"ok": False, "error": f"{part.filename}: arquivo grande demais"})
+                files[part.filename] = bytes(data)
+        loop = asyncio.get_running_loop()
+        try:
+            res = await loop.run_in_executor(self.misc_pool, self.studio.import_files, files)
+            return web.json_response({"ok": True, "data": res})
+        except StudioError as e:
+            return web.json_response({"ok": False, "error": str(e)})
+
     async def api_state(self, request):
         return web.json_response(self.studio.snapshot())
 
@@ -210,11 +230,12 @@ def _dumps(obj):
 
 def make_app(studio: Studio) -> web.Application:
     w = WebApp(studio)
-    app = web.Application()
+    app = web.Application(client_max_size=64 * 1024 * 1024)
     app["webapp"] = w
     app.router.add_get("/", w.index)
     app.router.add_get("/video.mjpg", w.video)
     app.router.add_get("/api/estado", w.api_state)
+    app.router.add_post("/api/importar", w.api_import)
     app.router.add_get("/ws", w.ws)
     app.router.add_static("/static/", STATIC, append_version=False)
 

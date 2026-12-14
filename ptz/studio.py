@@ -1227,6 +1227,61 @@ class Studio:
             raise StudioError("Ação desconhecida.")
         fn()
 
+    # ================================================================== importar dados do PC
+    IMPORTABLE = ("calibracao.json", "campo_de_visao.json", "atraso.json", "presets.json",
+                  "presets_imagem.json", "controle.json")
+
+    def import_files(self, files):
+        """files: {nome: bytes} vindos da pasta "dados" do programa do PC. Guarda uma cópia do
+        que existia (.antes-da-importacao) e recarrega calibrações e presets na hora."""
+        done, skipped = [], []
+        for name, data in files.items():
+            base = os.path.basename(name)
+            if base not in self.IMPORTABLE:
+                skipped.append(base)
+                continue
+            try:
+                obj = json.loads(data.decode("utf-8-sig"))
+            except Exception:
+                raise StudioError(f"{base}: o arquivo não é um JSON válido.")
+            path = os.path.join(storage.BASE, base)
+            if base == "controle.json" and os.path.exists(path):
+                # mantém a configuração do controle no navegador; traz o resto do PC
+                try:
+                    with open(path, encoding="utf-8") as f:
+                        old = json.load(f)
+                    if "navegador" in old:
+                        obj["navegador"] = old["navegador"]
+                except Exception:
+                    pass
+            if os.path.exists(path):
+                os.replace(path, path + ".antes-da-importacao")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(obj, f, indent=2, ensure_ascii=False)
+            done.append(base)
+        # recarrega
+        self.cal = Calibration.load(storage.CALIB_FILE)
+        if self.player:
+            self.player.cal = self.cal
+        if HAVE_CV2:
+            self.fov = FovModel.load(storage.FOV_FILE)
+        if self.tracker:
+            self.tracker.cal = self.cal
+            self.tracker.fov = self.fov
+        self.presets = storage.load_presets()
+        with self.lock:
+            self.presets_ver += 1
+        if self.video_kind:
+            self.cfg["video_latency"] = round(self._latencies().get(self.video_kind, 0.5), 2)
+            self._apply_track_settings()
+            self.save_cfg()
+        if done:
+            self.log("Importado do PC: " + ", ".join(done) + ".")
+        if skipped:
+            self.log("Ignorado (não é um arquivo de dados do PTZ Studio): " + ", ".join(skipped) + ".")
+        return {"importados": done, "ignorados": skipped,
+                "calibrated": self.cal.calibrated, "fov_calibrated": bool(self.fov and self.fov.calibrated)}
+
     # ================================================================== estado para o navegador
     def snapshot(self):
         cam = self.cam
