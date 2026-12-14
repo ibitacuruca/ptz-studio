@@ -261,6 +261,11 @@ class ViscaIP:
     def focus_auto(self, on: bool = True):
         return self.command(bytes([0x81, 0x01, 0x04, 0x38, 0x02 if on else 0x03, 0xFF]))
 
+    def get_focus_auto(self):
+        """True = foco automático ligado, False = manual."""
+        r = self.inquiry(bytes([0x81, 0x09, 0x04, 0x38, 0xFF]), reply_len=4)
+        return r[2] == 0x02
+
     def focus_one_push(self):
         return self.command(bytes([0x81, 0x01, 0x04, 0x18, 0x01, 0xFF]))
 

@@ -618,7 +618,8 @@ class Studio:
         self._need_cam().home()
 
     def focus_one_push(self):
-        self._need_cam().visca.focus_one_push()
+        cam = self._need_cam()
+        self._bg(cam.focus_once, self.log)     # pode levar 2 s: não segura a fila de movimento
 
     def set_speeds(self, jog_speed=None, zoom_speed=None):
         if jog_speed is not None:

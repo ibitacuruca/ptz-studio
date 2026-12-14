@@ -204,6 +204,30 @@ class Camera:
                 return True
         return False
 
+    def focus_once(self, log=None):
+        """Botão "Foco: um toque". O comando VISCA de um toque (81 01 04 18 01) não é aceito
+        pela NEOiD (responde "erro de sintaxe"). Então: com o foco automático ligado, a câmera já
+        foca sozinha; com o foco manual, liga o automático por 2 s e volta para o manual
+        (o foco fica onde o automático deixou)."""
+        log = log or (lambda m: None)
+        try:
+            self.visca.focus_one_push()
+            return
+        except ViscaError:
+            pass
+        try:
+            auto = self.visca.get_focus_auto()
+        except ViscaError:
+            auto = None
+        if auto:
+            log("Foco: o foco automático já está ligado (a câmera foca sozinha).")
+            return
+        log("Foco: focando (2 s)…")
+        self.visca.focus_auto(True)
+        time.sleep(2.0)
+        self.visca.focus_auto(False)
+        log("Foco ajustado (foco manual mantido).")
+
     def home(self):
         self._last_pt = None
         self.visca.home()
