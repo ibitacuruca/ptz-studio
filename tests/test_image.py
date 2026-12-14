@@ -3,8 +3,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from ptz.sim_camera import SimCamera
 from ptz.camera import Camera
 from ptz.image import ImageControl, BY_KEY
-sim = SimCamera(port=52395); threading.Thread(target=sim.serve, daemon=True).start()
-cam = Camera("127.0.0.1", 52395, mode="udp"); assert cam.connect()
+# porta 0 = qualquer livre (no Windows do GitHub algumas portas fixas são reservadas)
+sim = SimCamera(port=0); threading.Thread(target=sim.serve, daemon=True).start()
+cam = Camera("127.0.0.1", sim.port, mode="udp"); assert cam.connect()
 ic = ImageControl(cam.visca)
 vals = ic.read_all()
 print("suportados:", [k for k, v in ic.supported.items() if v])

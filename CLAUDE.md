@@ -74,6 +74,11 @@ ptz/tracking.py       FovModel, measure_latency, calibrate_fov, PersonTrack, Tra
 ptz/image.py          parâmetros de imagem VISCA + presets
 ptz/gamepad.py        backends XInput/WinMM, mapeamento, DEFAULT_SETTINGS, shape() (zona morta/expo)
 ptz/storage.py        caminhos dos arquivos em dados/
+ptz/studio.py         "cérebro" sem janela (Studio) usado pela versão web: mesma lógica do app.py
+ptz/web/server.py     servidor aiohttp: /, /video.mjpg (preview MJPEG), /ws (comandos + estado), /api/estado
+ptz/web/static/       tela do navegador (index.html, app.js, style.css; sem build, sem bibliotecas)
+servidor_web.py       entrada da versão web (--porta, --dados, --simulador)
+servidor/             instalar.sh + ptz-studio.service (Debian do ita-server); ver SERVIDOR.md
 tests/                testes com o simulador (rodar: python tests/test_X.py — scripts, não pytest)
 diagnostico_*.py/.bat ferramentas de diagnóstico de vídeo/atraso (ver abaixo)
 LEIA-ME.md            manual do usuário (em português)
@@ -116,9 +121,11 @@ LEIA-ME.md            manual do usuário (em português)
 ## Como trabalhar neste projeto
 
 - Dependências: Python 3.11+, `opencv-python`, `numpy`. NDI exige o NDI 6 Tools/Runtime instalado.
+  Versão web: `aiohttp` e `opencv-python-headless` (`requirements-servidor.txt`).
   PyAV está instalado, mas não é necessário.
 - **Rode os testes do simulador depois de mexer em tracking/camera/calibration/motion**:
-  `python tests/test_sim.py`, `test_tracking.py`, `test_multi.py`, `test_pregador.py`, `test_image.py`.
+  `python tests/test_sim.py`, `test_tracking.py`, `test_multi.py`, `test_pregador.py`, `test_image.py`
+  (e `test_web.py` depois de mexer em `studio.py`/`web/`).
   Eles imprimem métricas (erro, inversões, tempo com a cabeça cortada). Compare antes e depois.
 - Teste rápido de comunicação: `python teste_conexao.py 192.168.10.88` (a câmera mexe um pouco).
 - **Não mova a câmera durante culto ou transmissão.** Calibrações (velocidade, campo de visão,
@@ -146,6 +153,29 @@ LEIA-ME.md            manual do usuário (em português)
   - tally.
 - SRT só se aparecer um FFmpeg com libsrt (opcional; o NDI já atende).
 - Repositório: github.com/ibitacuruca/ptz-studio (privado). `dados/` não é versionado.
+
+## Versão web / servidor (desde dez/2026)
+
+- Roda no **ita-server** (Debian 13, kernel RT com áudio Dante, Xeon W3530 **sem AVX**, LAN
+  192.168.10.207, VPN WireGuard 10.8.0.15). Porta **8095** (80/443/8080 são de outros apps; 8090 é do Itaflix).
+  Pastas: `/opt/ptz-studio` (código + venv + `ndi/libndi.so.6`), `/srv/ptz-studio` (dados),
+  `/etc/ptz-studio/ptz-studio.env`. Serviço systemd `ptz-studio` com `Nice=10`. Instalar/atualizar:
+  `sudo bash servidor/instalar.sh` (ver `SERVIDOR.md`).
+- **O app.py (Windows) continua sendo mantido**; a web não substitui. Lógica nova que valha para os
+  dois deve ir para `ptz/` (o `Studio` repete partes do `App`: ao mudar um, confira o outro).
+- NDI no Linux: `ptz/ndi.py` carrega `libndi.so.6` (NDI SDK for Linux; só exige SSSE3). Sem o
+  avahi-daemon, a fonte é achada perguntando direto ao IP da câmera (`extra_ips`) e o receptor usa o
+  `p_url_address`. Não instalar/ligar o avahi-daemon no servidor sem perguntar (rede do Dante).
+- Segurança web: movimento manual só vale enquanto o navegador repete o comando (a cada 150 ms);
+  sem notícia por 0,6 s (`MANUAL_TIMEOUT_S`) ou se o WebSocket fecha, a câmera para.
+- Vídeo pausa sozinho sem ninguém com a tela aberta (`web_video_idle_s`, padrão 120 s).
+- Gamepad pela Gamepad API do navegador (layout "standard"); mapeamento em `controle.json`, chave
+  `"navegador"`. Firefox exige HTTPS para o gamepad; Chrome/Edge funcionam em HTTP.
+- Rastreio no servidor: `NanoDetDetector` (NanoDet-Plus 416, OpenCV Zoo, 4 MB) em `ptz/detector.py`,
+  escolhido no "auto" quando a CPU não tem AVX2 (`cfg["detector"]`: auto/leve/preciso). Medido com
+  AVX desligado no OpenCV: YOLOX-S 640 ≈ 426 ms/quadro, NanoDet ≈ 32 ms; no ita-server o YOLOX deu
+  0,9 q/s. NanoDet com conf 0,45 acha ~93% das pessoas do YOLOX quase sem falsos positivos.
+- Teste: `python tests/test_web.py` (precisa de `aiohttp`; sem ele o teste é pulado).
 
 ## Instalador e segurança (desde nov/2026)
 

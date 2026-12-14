@@ -7,8 +7,9 @@ from ptz.camera import Camera
 from ptz.calibration import run_calibration
 from ptz.motion import Keyframe, keyframes_to_trajectory, Player
 
-sim = SimCamera(port=52397); threading.Thread(target=sim.serve, daemon=True).start()
-cam = Camera("127.0.0.1", 52397); assert cam.connect()
+# porta 0 = qualquer livre (no Windows do GitHub algumas portas fixas são reservadas)
+sim = SimCamera(port=0); threading.Thread(target=sim.serve, daemon=True).start()
+cam = Camera("127.0.0.1", sim.port); assert cam.connect()
 cal = run_calibration(cam, progress=lambda f, m: None)
 traj = keyframes_to_trajectory([Keyframe(-800, 0, 0), Keyframe(800, 0, 0, duration=8, easing="linear")])
 pl = Player(cam, cal)

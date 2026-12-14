@@ -2,6 +2,9 @@
 
 Controle avançado para a **NEOiD NDI 4K PRO** (Telycam) via **VISCA over IP** (porta 52381).
 
+> **Versão web:** o PTZ Studio também pode rodar no servidor da comunicação e ser aberto no
+> navegador de qualquer computador (http://10.8.0.15:8095). Veja o [SERVIDOR.md](SERVIDOR.md).
+
 O que já faz:
 - **Presets de movimento gravados:** você move a câmera (pelo controle NEOiD ou pelos botões da tela) e o programa grava a trajetória. Depois reproduz igual, inclusive mais lento ou mais rápido (0,25× a 3×).
 - **Presets por keyframes:** você posiciona a câmera em vários pontos e escolhe a duração e a curva de cada trecho (suave, acelerar, desacelerar, linear), com pausas opcionais.

@@ -7,8 +7,9 @@ from ptz.calibration import Calibration
 from ptz.tracking import Tracker, FovModel, TrackSettings
 
 LAT = 0.25
-sim = SimCamera(port=52397); threading.Thread(target=sim.serve, daemon=True).start()
-cam = Camera("127.0.0.1", 52397, mode="udp"); assert cam.connect()
+# porta 0 = qualquer livre (no Windows do GitHub algumas portas fixas são reservadas)
+sim = SimCamera(port=0); threading.Thread(target=sim.serve, daemon=True).start()
+cam = Camera("127.0.0.1", sim.port, mode="udp"); assert cam.connect()
 cal = Calibration.default()
 # campo de visão "real" da câmera simulada
 def true_fov(z):

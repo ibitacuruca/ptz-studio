@@ -1,0 +1,26 @@
+[Unit]
+Description=PTZ Studio (versão web) - controle da câmera PTZ NEOiD
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ptz-studio
+Group=ptz-studio
+WorkingDirectory=/opt/ptz-studio
+EnvironmentFile=-/etc/ptz-studio/ptz-studio.env
+ExecStart=/opt/ptz-studio/venv/bin/python /opt/ptz-studio/servidor_web.py --dados /srv/ptz-studio
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=10
+# não disputar processador com o áudio em tempo real (MULTIPISTA/Dante)
+Nice=10
+IOSchedulingClass=idle
+# proteções básicas: o serviço só escreve na pasta de dados
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/ptz-studio
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

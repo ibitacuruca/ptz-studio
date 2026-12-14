@@ -692,7 +692,7 @@ class App:
         ttk.Label(f, textvariable=self.var_zspeed, style="Muted.TLabel").pack(anchor="e")
 
         ttk.Button(f, text="Home (centro)", command=lambda: self._cam_call(lambda c: c.home())).pack(fill="x", pady=(8, 2))
-        ttk.Button(f, text="Foco: um toque", command=lambda: self._cam_call(lambda c: c.visca.focus_one_push())).pack(fill="x", pady=2)
+        ttk.Button(f, text="Foco: um toque", command=lambda: self._cam_call(lambda c: c.focus_once(lambda m: self.ui(lambda: self.log(m))))).pack(fill="x", pady=2)
         ttk.Button(f, text="Ajustes de imagem…", style="Accent.TButton", command=self.open_image_window).pack(fill="x", pady=(6, 2))
         ttk.Button(f, text="PARAR TUDO  (Esc)", style="Rec.TButton", command=self.stop_all).pack(fill="x", pady=(8, 2))
 
@@ -1038,7 +1038,7 @@ class App:
         pressed = buttons - self._pad_prev_buttons
         # ---- botões (na hora em que são apertados)
         acts = {"follow": self.toggle_follow, "stop": self.stop_all, "record": self.toggle_record,
-                "focus": lambda: self._cam_call(lambda c: c.visca.focus_one_push()),
+                "focus": lambda: self._cam_call(lambda c: c.focus_once(lambda m: self.ui(lambda: self.log(m)))),
                 "home": lambda: self._cam_call(lambda c: c.home())}
         for i in range(4):
             acts[f"preset{i + 1}"] = (lambda i=i: self.play_preset_index(i))

@@ -11,8 +11,9 @@ import ptz.tracking as T
 
 LAT = 0.6
 random.seed(3)
-sim = SimCamera(port=52394); threading.Thread(target=sim.serve, daemon=True).start()
-cam = Camera("127.0.0.1", 52394, mode="udp"); assert cam.connect()
+# porta 0 = qualquer livre (no Windows do GitHub algumas portas fixas são reservadas)
+sim = SimCamera(port=0); threading.Thread(target=sim.serve, daemon=True).start()
+cam = Camera("127.0.0.1", sim.port, mode="udp"); assert cam.connect()
 def true_fov(z):
     r = math.exp(math.log(20) * z / 16384); return 920 / r, 518 / r
 fov = FovModel({0: (920, 518), 16384: (46, 26)}, True)
