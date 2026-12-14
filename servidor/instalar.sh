@@ -102,40 +102,56 @@ $OPT/venv/bin/python -m pip install -q -r $OPT/requirements-servidor.txt
 $OPT/venv/bin/python -c "import cv2, numpy, aiohttp; print('OpenCV', cv2.__version__, '| numpy', numpy.__version__, '| aiohttp', aiohttp.__version__)"
 
 if [[ $SEM_NDI -eq 0 && ! -e $OPT/ndi/libndi.so.6 ]]; then
-  passo "NDI SDK para Linux (vídeo com menos atraso)"
+  passo "NDI SDK para Linux (vídeo com metade do atraso do RTSP)"
   TMP=$(mktemp -d)
-  if curl -fL --retry 3 -o "$TMP/ndi.tar.gz" "$NDI_URL"; then
+  if curl -fL --retry 3 --connect-timeout 20 -o "$TMP/ndi.tar.gz" "$NDI_URL"; then
     tar -xzf "$TMP/ndi.tar.gz" -C "$TMP"
-    INST=$(ls "$TMP"/Install_NDI_SDK_v*_Linux.sh | head -1)
-    LINHA=$(awk '/^__NDI_ARCHIVE_BEGIN__/ { print NR+1; exit 0; }' "$INST")
-    tail -n+"$LINHA" "$INST" | tar -xz -C "$TMP"
-    SDK="$TMP/NDI SDK for Linux"
-    LIC=$(ls "$SDK"/*icense*.pdf "$SDK"/*icense*.txt "$SDK"/*EULA* 2>/dev/null | head -1 || true)
-    if [[ $ACEITO_NDI -eq 0 ]]; then
-      echo "O NDI é da Vizrt/NDI e tem licença própria (gratuita para uso como este)."
-      echo "Licença: https://ndi.video/sdk-license/  ${LIC:+(cópia em: $LIC)}"
-      read -r -p "Você aceita a licença do NDI SDK? [s/N] " R
-      [[ "$R" =~ ^[sSyY] ]] || { echo "NDI não instalado. O vídeo vai usar RTSP."; SEM_NDI=1; }
-    fi
-    if [[ $SEM_NDI -eq 0 ]]; then
-      mkdir -p $OPT/ndi
-      cp -a "$SDK"/lib/x86_64-linux-gnu/libndi.so* $OPT/ndi/
-      cp -a "$SDK"/Version.txt $OPT/ndi/ 2>/dev/null || true
-      echo "NDI instalado em $OPT/ndi: $(ls $OPT/ndi | tr '\n' ' ')"
+    INST=$(find "$TMP" -maxdepth 2 -name 'Install_NDI_SDK_v*_Linux.sh' | head -1)
+    if [[ -z "$INST" ]]; then
+      echo "ERRO: o arquivo baixado do NDI não tem o instalador esperado:"; ls -la "$TMP"
+    else
+      LINHA=$(awk '/^__NDI_ARCHIVE_BEGIN__/ { print NR+1; exit 0; }' "$INST")
+      tail -n+"$LINHA" "$INST" | tar -xz -C "$TMP"
+      if [[ $ACEITO_NDI -eq 0 ]]; then
+        echo "O NDI é da Vizrt/NDI e tem licença própria (gratuita para uso como este)."
+        echo "Licença: https://ndi.video/sdk-license/"
+        read -r -p "Você aceita a licença do NDI SDK? [s/N] " R </dev/tty || R=""
+        [[ "$R" =~ ^[sSyY] ]] || { echo "NDI não instalado (licença não aceita). O vídeo vai usar RTSP."; SEM_NDI=1; }
+      fi
+      if [[ $SEM_NDI -eq 0 ]]; then
+        LIBDIR=$(find "$TMP" -path '*x86_64-linux-gnu*' -name 'libndi.so*' -printf '%h\n' | head -1)
+        if [[ -z "$LIBDIR" ]]; then
+          echo "ERRO: não achei a libndi.so dentro do NDI SDK. Conteúdo:"; find "$TMP" -name 'libndi*'
+        else
+          mkdir -p $OPT/ndi
+          cp -a "$LIBDIR"/libndi.so* $OPT/ndi/
+          [[ -e $OPT/ndi/libndi.so.6 ]] || ln -sf "$(ls $OPT/ndi/libndi.so.6.* 2>/dev/null | head -1)" $OPT/ndi/libndi.so.6
+          echo "NDI instalado em $OPT/ndi: $(ls $OPT/ndi | tr '\n' ' ')"
+        fi
+      fi
     fi
   else
-    echo "Aviso: não consegui baixar o NDI SDK. O vídeo vai usar RTSP (dá para rodar o instalador de novo depois)."
+    echo "AVISO: não consegui baixar o NDI SDK de $NDI_URL."
+    echo "O vídeo vai usar RTSP (mais atraso). Rode o instalador de novo depois para tentar outra vez."
   fi
   rm -rf "$TMP"
 fi
 if [[ -e $OPT/ndi/libndi.so.6 ]]; then
-  NDI_LIB_PATH=$OPT/ndi/libndi.so.6 $OPT/venv/bin/python - <<'PY' || echo "Aviso: o NDI não carregou; o vídeo vai usar RTSP."
+  if NDI_LIB_PATH=$OPT/ndi/libndi.so.6 $OPT/venv/bin/python - <<'PY'
 import sys; sys.path.insert(0, "/opt/ptz-studio")
-from ptz.ndi import NDILib
+from ptz.ndi import NDILib, pick_camera_source
 lib = NDILib.get()
 print("NDI carregou:", lib.path)
+nomes = lib.find_sources(5.0, extra_ips="192.168.10.88")
+print("Fontes NDI vistas:", nomes or "nenhuma")
+print("Câmera no NDI:", pick_camera_source(nomes, "192.168.10.88") or "NÃO ENCONTRADA")
 import os; os._exit(0)
 PY
+  then :; else
+    echo "AVISO: o NDI não carregou. Falta alguma biblioteca? Veja: ldd $OPT/ndi/libndi.so.6 | grep 'not found'"
+  fi
+elif [[ $SEM_NDI -eq 0 ]]; then
+  echo "AVISO: NDI não instalado; o vídeo vai usar RTSP."
 fi
 
 passo "Configuração ($ETC/$APP.env)"

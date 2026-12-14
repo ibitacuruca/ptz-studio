@@ -373,8 +373,10 @@ class Studio:
         src = NDISource(name=self.cfg.get("ndi_name"), host=host, log=self.log, bandwidth=bw,
                         hw_accel=self.cfg.get("ndi_hwaccel", True),
                         max_width=self.cfg.get("web_video_width", 640))
-        src.buffer_s = self.cfg.get("preview_buffer_ms", 100) / 1000.0
-        src.buffer_auto = self.cfg.get("preview_buffer_auto", True)
+        # versão web: o padrão é o MENOR ATRASO (sem buffer). O operador pode ligar o buffer na tela
+        # se preferir o vídeo mais liso, com um pouco mais de atraso.
+        src.buffer_s = self.cfg.get("preview_buffer_ms", 0) / 1000.0
+        src.buffer_auto = self.cfg.get("preview_buffer_auto", False)
         self.log("Abrindo o vídeo da câmera (NDI)…")
         self._use_video(src, "ndi")
         src.start()
@@ -434,7 +436,7 @@ class Studio:
             self.cfg["preview_buffer_auto"] = bool(buffer_auto)
         v = self.video
         if v is not None and hasattr(v, "buffer_auto"):
-            v.buffer_auto = self.cfg.get("preview_buffer_auto", True)
+            v.buffer_auto = self.cfg.get("preview_buffer_auto", False)
             if buffer_ms is not None:
                 v.buffer_s = self.cfg["preview_buffer_ms"] / 1000.0
         self.save_cfg()
@@ -448,8 +450,9 @@ class Studio:
         last_ts = None
         seq = 0
         last_viewer = time.monotonic()
+        last_sent = 0.0
         while not self._closing:
-            fps = max(1, int(self.cfg.get("web_preview_fps", 25)))
+            fps = max(1, int(self.cfg.get("web_preview_fps", 30)))
             now = time.monotonic()
             if self.viewers > 0:
                 last_viewer = now
@@ -468,12 +471,14 @@ class Studio:
             if self.viewers <= 0 or self.video is None or cv2 is None:
                 time.sleep(0.1)
                 continue
-            t0 = time.monotonic()
             v = self.video
             try:
                 frame, ts = v.display_frame() if hasattr(v, "display_frame") else v.latest()
-                if frame is not None and ts != last_ts:
+                # cada quadro novo sai na hora (sem esperar um "relógio" próprio): mandar a 25 q/s um
+                # vídeo de 30 q/s pulava 1 quadro em cada 6 e o movimento ficava aos trancos
+                if frame is not None and ts != last_ts and now - last_sent >= 1.0 / fps - 0.006:
                     last_ts = ts
+                    last_sent = now
                     tr = self.tracker
                     if tr is not None:
                         frame = tr.draw_overlay(frame.copy())
@@ -486,7 +491,7 @@ class Studio:
                             self._jpeg_cond.notify_all()
             except Exception:
                 pass
-            time.sleep(max(0.004, 1.0 / fps - (time.monotonic() - t0)))
+            time.sleep(0.004)
 
     def wait_jpeg(self, after_seq, timeout=1.0):
         with self._jpeg_cond:
@@ -1220,8 +1225,8 @@ class Studio:
             "track_cfg": self.track_settings(),
             "speeds": {"jog": self.cfg.get("jog_speed", 8), "zoom": self.cfg.get("zoom_speed", 3)},
             "video_cfg": {"source": self.cfg.get("video_source", "Automático"),
-                          "buffer_ms": self.cfg.get("preview_buffer_ms", 100),
-                          "buffer_auto": self.cfg.get("preview_buffer_auto", True)},
+                          "buffer_ms": self.cfg.get("preview_buffer_ms", 0),
+                          "buffer_auto": self.cfg.get("preview_buffer_auto", False)},
             "presets_ver": self.presets_ver,
             "log_seq": self.log_seq,
         }
