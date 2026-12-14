@@ -1,10 +1,10 @@
 """
 PTZ Studio, versão web: roda num servidor (ou em qualquer PC) e a tela abre no navegador.
 
-    python servidor_web.py                      (porta 8090, dados em ./dados)
+    python servidor_web.py                      (porta 8095, dados em ./dados)
     python servidor_web.py --porta 8091 --dados /srv/ptz-studio
 
-Depois abra  http://<ip do servidor>:8090  em qualquer computador da rede.
+Depois abra  http://<ip do servidor>:8095  em qualquer computador da rede.
 O app de janela (app.py / iniciar.bat) continua existindo e funcionando igual.
 """
 import argparse
@@ -17,7 +17,7 @@ def main():
     ap = argparse.ArgumentParser(description="PTZ Studio (versão web)")
     ap.add_argument("--endereco", default=os.environ.get("PTZ_WEB_HOST", "0.0.0.0"),
                     help="endereço onde escutar (padrão: todos)")
-    ap.add_argument("--porta", type=int, default=int(os.environ.get("PTZ_WEB_PORT", "8090")))
+    ap.add_argument("--porta", type=int, default=int(os.environ.get("PTZ_WEB_PORT", "8095")))
     ap.add_argument("--dados", default=None, help="pasta dos dados (presets, calibrações, configuração)")
     ap.add_argument("--conectar", action="store_true",
                     help="conecta na câmera salva na configuração ao iniciar")

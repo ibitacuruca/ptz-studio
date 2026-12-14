@@ -6,8 +6,8 @@ continua existindo e funcionando igual: são duas formas de usar o mesmo program
 
 ## Como abrir
 
-- Pela VPN (WireGuard): **http://10.8.0.15:8090**
-- Na rede da igreja: **http://192.168.10.207:8090**
+- Pela VPN (WireGuard): **http://10.8.0.15:8095**
+- Na rede da igreja: **http://192.168.10.207:8095**
 
 Use **Chrome ou Edge**. O Firefox só deixa usar o controle de videogame em páginas HTTPS.
 
@@ -54,7 +54,7 @@ sudo bash servidor/instalar.sh
 
 O instalador:
 
-1. confere se a porta 8090 está livre e se o servidor alcança a câmera (192.168.10.88);
+1. confere se a porta 8095 está livre (se estiver ocupada, para e mostra as portas livres) e se o servidor alcança a câmera (192.168.10.88);
 2. cria o usuário `ptz-studio` e as pastas `/opt/ptz-studio` (programa), `/srv/ptz-studio`
    (dados) e `/etc/ptz-studio` (configuração);
 3. instala o Python do programa num ambiente próprio (`/opt/ptz-studio/venv`);
@@ -63,7 +63,7 @@ O instalador:
 5. cria o serviço `ptz-studio`, que liga sozinho com o servidor, com prioridade baixa
    (`Nice=10`) para não atrapalhar o áudio (Dante).
 
-Opções: `--porta 8091` (outra porta), `--sem-ndi`, `--importar-dados PASTA` (veja abaixo).
+Opções: `--porta 8096` (outra porta, se a 8095 estiver ocupada), `--sem-ndi`, `--importar-dados PASTA` (veja abaixo).
 
 ### Levar os presets e calibrações do PC
 
@@ -115,4 +115,4 @@ python -m pip install aiohttp
 python servidor_web.py --simulador
 ```
 
-e abra http://localhost:8090. O simulador mostra uma grade que anda conforme a câmera virtual.
+e abra http://localhost:8095. O simulador mostra uma grade que anda conforme a câmera virtual.

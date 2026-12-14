@@ -5,7 +5,7 @@
 #   sudo bash servidor/instalar.sh [opções]
 #
 # Opções:
-#   --porta N                 porta da tela no navegador (padrão 8090)
+#   --porta N                 porta da tela no navegador (padrão 8095; 8090 é do Itaflix)
 #   --importar-dados PASTA    copia presets/calibrações de uma pasta "dados" do PC
 #   --aceito-licenca-ndi      aceita a licença do NDI SDK sem perguntar
 #   --sem-ndi                 não instala o NDI (o vídeo usa só RTSP)
@@ -17,7 +17,8 @@ APP=ptz-studio
 OPT=/opt/$APP
 SRV=/srv/$APP
 ETC=/etc/$APP
-PORTA=8090
+PORTA=8095
+PORTA_INFORMADA=0
 IMPORTAR=""
 ACEITO_NDI=0
 SEM_NDI=0
@@ -26,13 +27,19 @@ CAMERA_IP=192.168.10.88
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --porta) PORTA="$2"; shift 2 ;;
+    --porta) PORTA="$2"; PORTA_INFORMADA=1; shift 2 ;;
     --importar-dados) IMPORTAR="$2"; shift 2 ;;
     --aceito-licenca-ndi) ACEITO_NDI=1; shift ;;
     --sem-ndi) SEM_NDI=1; shift ;;
     *) echo "Opção desconhecida: $1"; exit 1 ;;
   esac
 done
+
+# atualização: mantém a porta já configurada, a menos que --porta seja informada
+if [[ "$PORTA_INFORMADA" -eq 0 && -f /etc/$APP/$APP.env ]]; then
+  P=$(sed -n 's/^PTZ_WEB_PORT=//p' /etc/$APP/$APP.env | head -1)
+  [[ -n "$P" ]] && PORTA="$P"
+fi
 
 if [[ $EUID -ne 0 ]]; then echo "Rode com sudo: sudo bash servidor/instalar.sh"; exit 1; fi
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -46,7 +53,13 @@ if ss -ltn "( sport = :$PORTA )" | grep -q LISTEN; then
     echo "A porta $PORTA é do próprio PTZ Studio (atualização)."
   else
     echo "ERRO: a porta $PORTA já está em uso por outro programa:"; ss -ltnp "( sport = :$PORTA )" || true
-    echo "Escolha outra com --porta 8091 (faixa sugerida 8090-8099)."; exit 1
+    LIVRES=""
+    for p in 8090 8091 8092 8093 8094 8095 8096 8097 8098 8099; do
+      ss -ltn "( sport = :$p )" | grep -q LISTEN || LIVRES="$LIVRES $p"
+    done
+    echo "Portas livres na faixa 8090-8099:${LIVRES:- nenhuma}"
+    echo "Rode de novo escolhendo uma delas, por exemplo: sudo bash servidor/instalar.sh --porta${LIVRES%% *}"
+    exit 1
   fi
 fi
 if ss -lun "( sport = :52381 )" | grep -q 52381 && ! systemctl is-active --quiet $APP; then

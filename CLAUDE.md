@@ -157,7 +157,7 @@ LEIA-ME.md            manual do usuário (em português)
 ## Versão web / servidor (desde dez/2026)
 
 - Roda no **ita-server** (Debian 13, kernel RT com áudio Dante, Xeon W3530 **sem AVX**, LAN
-  192.168.10.207, VPN WireGuard 10.8.0.15). Porta **8090** (80/443/8080 são de outros apps).
+  192.168.10.207, VPN WireGuard 10.8.0.15). Porta **8095** (80/443/8080 são de outros apps; 8090 é do Itaflix).
   Pastas: `/opt/ptz-studio` (código + venv + `ndi/libndi.so.6`), `/srv/ptz-studio` (dados),
   `/etc/ptz-studio/ptz-studio.env`. Serviço systemd `ptz-studio` com `Nice=10`. Instalar/atualizar:
   `sudo bash servidor/instalar.sh` (ver `SERVIDOR.md`).
