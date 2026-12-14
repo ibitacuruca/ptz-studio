@@ -47,6 +47,7 @@ class SimCamera:
         self.reply_port = reply_port
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.bind((host, port))
+        self.port = self.sock.getsockname()[1]     # port=0: o sistema escolhe uma porta livre
         self.latency = latency
         self.accel = accel
         self.pan = 0.0

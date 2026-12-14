@@ -308,12 +308,15 @@ class Studio:
             from .sim_camera import SimCamera
             try:
                 self.sim = SimCamera("127.0.0.1", SIM_PORT)
-            except OSError as e:
-                raise StudioError(f"Não foi possível iniciar o simulador: {e}")
+            except OSError:
+                try:
+                    self.sim = SimCamera("127.0.0.1", 0)    # porta ocupada/reservada: qualquer livre
+                except OSError as e:
+                    raise StudioError(f"Não foi possível iniciar o simulador: {e}")
             threading.Thread(target=self.sim.serve, daemon=True).start()
-            self.log(f"Simulador iniciado em 127.0.0.1:{SIM_PORT}.")
+            self.log(f"Simulador iniciado em 127.0.0.1:{self.sim.port}.")
         self.sim_video = True
-        self.connect("127.0.0.1", SIM_PORT)
+        self.connect("127.0.0.1", self.sim.port)
 
     # ================================================================== vídeo
     def _latencies(self):

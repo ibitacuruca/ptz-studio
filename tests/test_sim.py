@@ -5,8 +5,9 @@ from ptz.camera import Camera
 from ptz.calibration import run_calibration
 from ptz.motion import Keyframe, keyframes_to_trajectory, Player, Recorder
 
-sim = SimCamera(port=52398); threading.Thread(target=sim.serve, daemon=True).start()
-cam = Camera("127.0.0.1", 52398); assert cam.connect()
+# porta 0 = qualquer livre (no Windows do GitHub algumas portas fixas são reservadas)
+sim = SimCamera(port=0); threading.Thread(target=sim.serve, daemon=True).start()
+cam = Camera("127.0.0.1", sim.port); assert cam.connect()
 t=time.time()
 cal = run_calibration(cam, progress=lambda f,m: None)
 print("calibração %.1fs" % (time.time()-t))
