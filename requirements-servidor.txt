@@ -1,0 +1,5 @@
+# Dependências da versão web (servidor Linux). Instaladas pelo servidor/instalar.sh num venv.
+# O vídeo NDI usa a libndi.so do "NDI SDK for Linux" (o instalador baixa; não vem pelo pip).
+numpy>=1.26
+opencv-python-headless>=4.9
+aiohttp>=3.9

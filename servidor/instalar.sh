@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+# Instala (ou atualiza) o PTZ Studio versão web no servidor Debian (ita-server).
+#
+#   cd ptz-studio            # a pasta do repositório
+#   sudo bash servidor/instalar.sh [opções]
+#
+# Opções:
+#   --porta N                 porta da tela no navegador (padrão 8090)
+#   --importar-dados PASTA    copia presets/calibrações de uma pasta "dados" do PC
+#   --aceito-licenca-ndi      aceita a licença do NDI SDK sem perguntar
+#   --sem-ndi                 não instala o NDI (o vídeo usa só RTSP)
+#
+# Pode rodar de novo a qualquer momento para atualizar: os dados em /srv/ptz-studio ficam.
+set -euo pipefail
+
+APP=ptz-studio
+OPT=/opt/$APP
+SRV=/srv/$APP
+ETC=/etc/$APP
+PORTA=8090
+IMPORTAR=""
+ACEITO_NDI=0
+SEM_NDI=0
+NDI_URL="https://downloads.ndi.tv/SDK/NDI_SDK_Linux/Install_NDI_SDK_v6_Linux.tar.gz"
+CAMERA_IP=192.168.10.88
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --porta) PORTA="$2"; shift 2 ;;
+    --importar-dados) IMPORTAR="$2"; shift 2 ;;
+    --aceito-licenca-ndi) ACEITO_NDI=1; shift ;;
+    --sem-ndi) SEM_NDI=1; shift ;;
+    *) echo "Opção desconhecida: $1"; exit 1 ;;
+  esac
+done
+
+if [[ $EUID -ne 0 ]]; then echo "Rode com sudo: sudo bash servidor/instalar.sh"; exit 1; fi
+SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+[[ -f "$SRC/servidor_web.py" ]] || { echo "Não achei servidor_web.py em $SRC"; exit 1; }
+
+passo() { echo; echo "==> $*"; }
+
+passo "Conferindo a porta $PORTA"
+if ss -ltn "( sport = :$PORTA )" | grep -q LISTEN; then
+  if systemctl is-active --quiet $APP; then
+    echo "A porta $PORTA é do próprio PTZ Studio (atualização)."
+  else
+    echo "ERRO: a porta $PORTA já está em uso por outro programa:"; ss -ltnp "( sport = :$PORTA )" || true
+    echo "Escolha outra com --porta 8091 (faixa sugerida 8090-8099)."; exit 1
+  fi
+fi
+if ss -lun "( sport = :52381 )" | grep -q 52381 && ! systemctl is-active --quiet $APP; then
+  echo "Aviso: outro programa usa a porta UDP 52381 (VISCA). Se a conexão com a câmera falhar, é por isso."
+fi
+
+passo "Conferindo se o servidor alcança a câmera ($CAMERA_IP)"
+if ping -c 2 -W 1 $CAMERA_IP >/dev/null 2>&1; then echo "Câmera respondeu ao ping."
+else echo "Aviso: a câmera não respondeu ao ping (pode estar desligada). A instalação continua."; fi
+
+passo "Pacotes do sistema"
+NEED=()
+dpkg -s python3-venv >/dev/null 2>&1 || NEED+=(python3-venv)
+if [[ $SEM_NDI -eq 0 ]]; then
+  # só as bibliotecas do avahi (o NDI precisa delas para carregar); o avahi-daemon não é
+  # instalado/ligado para não mexer na rede de áudio (Dante)
+  dpkg -s libavahi-client3 >/dev/null 2>&1 || NEED+=(libavahi-client3)
+  dpkg -s libavahi-common3 >/dev/null 2>&1 || NEED+=(libavahi-common3)
+fi
+if [[ ${#NEED[@]} -gt 0 ]]; then apt-get update -qq && apt-get install -y -qq "${NEED[@]}"; else echo "Nada a instalar."; fi
+
+passo "Usuário e pastas"
+id -u $APP >/dev/null 2>&1 || useradd --system --home $SRV --shell /usr/sbin/nologin $APP
+mkdir -p $OPT $SRV $ETC
+chown $APP:$APP $SRV
+
+passo "Copiando o programa para $OPT"
+for f in servidor_web.py requirements-servidor.txt LEIA-ME.md SERVIDOR.md; do
+  [[ -f "$SRC/$f" ]] && install -m 644 "$SRC/$f" "$OPT/$f"
+done
+rm -rf "$OPT/ptz.novo" && cp -r "$SRC/ptz" "$OPT/ptz.novo"
+find "$OPT/ptz.novo" -name __pycache__ -prune -exec rm -rf {} +
+rm -rf "$OPT/ptz" && mv "$OPT/ptz.novo" "$OPT/ptz"
+chown -R root:root "$OPT/ptz" "$OPT"/*.py
+
+passo "Ambiente Python ($OPT/venv)"
+[[ -x $OPT/venv/bin/python ]] || python3 -m venv $OPT/venv
+$OPT/venv/bin/python -m pip install -q --upgrade pip
+$OPT/venv/bin/python -m pip install -q -r $OPT/requirements-servidor.txt
+$OPT/venv/bin/python -c "import cv2, numpy, aiohttp; print('OpenCV', cv2.__version__, '| numpy', numpy.__version__, '| aiohttp', aiohttp.__version__)"
+
+if [[ $SEM_NDI -eq 0 && ! -e $OPT/ndi/libndi.so.6 ]]; then
+  passo "NDI SDK para Linux (vídeo com menos atraso)"
+  TMP=$(mktemp -d)
+  if curl -fL --retry 3 -o "$TMP/ndi.tar.gz" "$NDI_URL"; then
+    tar -xzf "$TMP/ndi.tar.gz" -C "$TMP"
+    INST=$(ls "$TMP"/Install_NDI_SDK_v*_Linux.sh | head -1)
+    LINHA=$(awk '/^__NDI_ARCHIVE_BEGIN__/ { print NR+1; exit 0; }' "$INST")
+    tail -n+"$LINHA" "$INST" | tar -xz -C "$TMP"
+    SDK="$TMP/NDI SDK for Linux"
+    LIC=$(ls "$SDK"/*icense*.pdf "$SDK"/*icense*.txt "$SDK"/*EULA* 2>/dev/null | head -1 || true)
+    if [[ $ACEITO_NDI -eq 0 ]]; then
+      echo "O NDI é da Vizrt/NDI e tem licença própria (gratuita para uso como este)."
+      echo "Licença: https://ndi.video/sdk-license/  ${LIC:+(cópia em: $LIC)}"
+      read -r -p "Você aceita a licença do NDI SDK? [s/N] " R
+      [[ "$R" =~ ^[sSyY] ]] || { echo "NDI não instalado. O vídeo vai usar RTSP."; SEM_NDI=1; }
+    fi
+    if [[ $SEM_NDI -eq 0 ]]; then
+      mkdir -p $OPT/ndi
+      cp -a "$SDK"/lib/x86_64-linux-gnu/libndi.so* $OPT/ndi/
+      cp -a "$SDK"/Version.txt $OPT/ndi/ 2>/dev/null || true
+      echo "NDI instalado em $OPT/ndi: $(ls $OPT/ndi | tr '\n' ' ')"
+    fi
+  else
+    echo "Aviso: não consegui baixar o NDI SDK. O vídeo vai usar RTSP (dá para rodar o instalador de novo depois)."
+  fi
+  rm -rf "$TMP"
+fi
+if [[ -e $OPT/ndi/libndi.so.6 ]]; then
+  NDI_LIB_PATH=$OPT/ndi/libndi.so.6 $OPT/venv/bin/python - <<'PY' || echo "Aviso: o NDI não carregou; o vídeo vai usar RTSP."
+import sys; sys.path.insert(0, "/opt/ptz-studio")
+from ptz.ndi import NDILib
+lib = NDILib.get()
+print("NDI carregou:", lib.path)
+import os; os._exit(0)
+PY
+fi
+
+passo "Configuração ($ETC/$APP.env)"
+cat > $ETC/$APP.env <<CFG
+# PTZ Studio versão web. Depois de mudar: sudo systemctl restart $APP
+PTZ_WEB_PORT=$PORTA
+NDI_LIB_PATH=$OPT/ndi/libndi.so.6
+CFG
+chown root:$APP $ETC/$APP.env
+chmod 640 $ETC/$APP.env
+
+if [[ -n "$IMPORTAR" ]]; then
+  passo "Importando dados de $IMPORTAR"
+  for f in config.json calibracao.json campo_de_visao.json presets.json presets_imagem.json controle.json atraso.json; do
+    if [[ -f "$IMPORTAR/$f" ]]; then
+      [[ -f "$SRV/$f" ]] && cp -a "$SRV/$f" "$SRV/$f.antes-da-importacao"
+      install -o $APP -g $APP -m 644 "$IMPORTAR/$f" "$SRV/$f"; echo "  $f"
+    fi
+  done
+  if [[ -d "$IMPORTAR/modelos" ]]; then cp -r "$IMPORTAR/modelos" "$SRV/" && chown -R $APP:$APP "$SRV/modelos"; echo "  modelos/"; fi
+fi
+
+passo "Serviço systemd"
+install -m 644 "$SRC/servidor/$APP.service" /etc/systemd/system/$APP.service
+systemctl daemon-reload
+systemctl enable $APP >/dev/null 2>&1
+systemctl restart $APP
+sleep 3
+if systemctl is-active --quiet $APP; then
+  echo
+  echo "PTZ Studio rodando. Abra no navegador:"
+  echo "   http://10.8.0.15:$PORTA      (pela VPN)"
+  echo "   http://192.168.10.207:$PORTA (na rede da igreja)"
+  echo "Registro: journalctl -u $APP -f"
+else
+  echo "O serviço não subiu. Veja o erro com: journalctl -u $APP -n 50"; exit 1
+fi

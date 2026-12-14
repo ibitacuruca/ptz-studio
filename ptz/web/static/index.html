@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PTZ Studio — NEOiD</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <div class="brand">PTZ Studio <span id="version" class="muted"></span></div>
+  <div class="conn">
+    <span id="dot" class="dot off"></span><span id="connText">desconectado</span>
+    <input id="host" size="13" placeholder="IP da câmera" title="IP da câmera">
+    <input id="port" size="5" placeholder="52381" title="Porta VISCA">
+    <button id="btnConnect">Conectar</button>
+    <button id="btnSim" class="ghost" title="Câmera virtual, para testar sem a câmera">Simulador</button>
+  </div>
+  <div id="pos" class="pos">Pan — Tilt — Zoom —</div>
+  <div id="clients" class="muted" title="Quantos navegadores estão com a tela aberta"></div>
+  <button id="btnStopAll" class="danger big" title="Atalho: Esc">PARAR TUDO (Esc)</button>
+</header>
+
+<div id="offline" class="offline hidden">Sem conexão com o servidor do PTZ Studio. Tentando de novo…</div>
+
+<main>
+  <section class="left">
+    <div class="preview-wrap">
+      <img id="preview" alt="" draggable="false">
+      <div id="previewMsg" class="preview-msg">Conecte a câmera para ver o vídeo</div>
+    </div>
+    <div class="vbar">
+      <span id="vstatus" class="muted">sem vídeo</span>
+      <span class="spacer"></span>
+      <label>Vídeo
+        <select id="vsource"><option>Automático</option><option>NDI</option><option>RTSP</option></select>
+      </label>
+      <label title="Atraso extra do preview para ele ficar liso (não afeta o rastreio)">Buffer
+        <input id="vbuf" type="number" min="0" max="1000" step="20" style="width:4.5em"> ms
+      </label>
+      <label title="Ajusta o buffer sozinho conforme as rajadas do NDI"><input id="vbufauto" type="checkbox"> automático</label>
+    </div>
+    <div class="progress-row">
+      <div class="progress"><div id="progBar"></div></div>
+      <span id="progLabel" class="muted"></span>
+    </div>
+    <p class="muted small">Clique numa pessoa para travar o rastreio nela. Clique num ponto vazio para apontar a câmera ali.</p>
+    <div class="log" id="log"></div>
+  </section>
+
+  <section class="right">
+    <nav class="tabs">
+      <button data-tab="manual" class="active">Controle</button>
+      <button data-tab="presets">Presets</button>
+      <button data-tab="kf">Keyframes</button>
+      <button data-tab="track">Rastreio</button>
+      <button data-tab="image">Imagem</button>
+      <button data-tab="pad">Videogame</button>
+    </nav>
+
+    <!-- ================= CONTROLE ================= -->
+    <div class="tab" id="tab-manual">
+      <div class="jog">
+        <button data-p="-1" data-t="1">↖</button><button data-p="0" data-t="1">↑</button><button data-p="1" data-t="1">↗</button>
+        <button data-p="-1" data-t="0">←</button><button id="jogStop" class="stopbtn">■</button><button data-p="1" data-t="0">→</button>
+        <button data-p="-1" data-t="-1">↙</button><button data-p="0" data-t="-1">↓</button><button data-p="1" data-t="-1">↘</button>
+      </div>
+      <div class="row center">
+        <button class="zoom" data-z="-1">Zoom −</button>
+        <button class="zoom" data-z="1">Zoom +</button>
+      </div>
+      <label class="slider">Velocidade pan/tilt <b id="jogVal"></b>
+        <input id="jogSpeed" type="range" min="1" max="24" step="1"></label>
+      <label class="slider">Velocidade zoom <b id="zVal"></b>
+        <input id="zoomSpeed" type="range" min="0" max="7" step="1"></label>
+      <div class="row">
+        <button id="btnHome">Home (centro)</button>
+        <button id="btnFocus">Foco: um toque</button>
+      </div>
+      <hr>
+      <button id="btnCalib">Calibrar velocidades…</button>
+      <div id="calibInfo" class="muted small"></div>
+      <p class="muted small">Segure as setas (mouse ou dedo). Teclado: setas movem, + e − dão zoom,
+        F1–F12 tocam presets, Esc para tudo.</p>
+    </div>
+
+    <!-- ================= PRESETS ================= -->
+    <div class="tab hidden" id="tab-presets">
+      <div class="row">
+        <button id="btnRec" class="rec">● Gravar movimento</button>
+        <label>suavização <input id="smooth" type="number" min="0" max="1.5" step="0.05" value="0.25" style="width:4em"> s</label>
+      </div>
+      <p class="muted small">Grave movendo a câmera pelo controle NEOiD, pelas setas ou pelo videogame.</p>
+      <ul id="presetList" class="list"></ul>
+      <div class="row">
+        <button id="btnPlay" class="accent">▶ Reproduzir</button>
+        <button id="btnPStop">■ Parar</button>
+        <label>velocidade <input id="pspeed" type="number" min="0.25" max="3" step="0.25" value="1" style="width:4em">×</label>
+      </div>
+      <div class="row wrap">
+        <button id="btnPStart">Ir para início</button>
+        <button id="btnPRename">Renomear</button>
+        <label>Atalho <select id="pHotkey"></select></label>
+        <button id="btnPUp" title="Subir na lista">↑</button>
+        <button id="btnPDown" title="Descer na lista">↓</button>
+        <button id="btnPEdit">Editar keyframes</button>
+        <button id="btnPDel" class="ghost danger-text">Excluir</button>
+      </div>
+    </div>
+
+    <!-- ================= KEYFRAMES ================= -->
+    <div class="tab hidden" id="tab-kf">
+      <p class="muted small">Posicione a câmera e adicione cada ponto do trajeto.</p>
+      <div class="grid2">
+        <label>Duração (s) <input id="kdur" type="number" min="0.2" max="120" step="0.5" value="3"></label>
+        <label>Curva <select id="kease"></select></label>
+        <label>Pausa (s) <input id="khold" type="number" min="0" max="60" step="0.5" value="0"></label>
+      </div>
+      <div class="row">
+        <button id="btnKAdd" class="accent">+ Adicionar posição atual</button>
+        <button id="btnKApply">Aplicar ao selecionado</button>
+      </div>
+      <ul id="kfList" class="list mono"></ul>
+      <div class="row wrap">
+        <button id="btnKGo">Ir para</button>
+        <button id="btnKUp">↑</button><button id="btnKDown">↓</button>
+        <button id="btnKDel">Remover</button>
+        <button id="btnKClear" class="ghost">Limpar</button>
+      </div>
+      <div id="kfTotal" class="muted small"></div>
+      <div id="kfEditing" class="muted small"></div>
+      <div class="row">
+        <button id="btnKTest">▶ Testar</button>
+        <button id="btnKSave" class="accent">Salvar como preset</button>
+      </div>
+    </div>
+
+    <!-- ================= RASTREIO ================= -->
+    <div class="tab hidden" id="tab-track">
+      <button id="btnFollow" class="accent wide">▶ Seguir pessoa</button>
+      <label class="check"><input id="trDetect" type="checkbox"> Mostrar pessoas detectadas (sem mover)</label>
+      <button id="btnRelease">Soltar alvo (escolher outro)</button>
+      <label>Enquadramento <select id="trFraming"></select></label>
+      <label class="check"><input id="trAutoZoom" type="checkbox"> Zoom automático</label>
+      <label class="slider">Zona morta (tolerância) <b id="dzVal"></b>
+        <input id="trDead" type="range" min="0.04" max="0.20" step="0.01"></label>
+      <label class="slider">Resposta (lenta ↔ rápida) <b id="gainVal"></b>
+        <input id="trGain" type="range" min="0.5" max="3.5" step="0.1"></label>
+      <label>Atraso do vídeo (s) <input id="trLat" type="number" min="0" max="1.5" step="0.05" style="width:5em"></label>
+      <button id="btnFov">Calibrar campo de visão…</button>
+      <div id="trInfo" class="muted small"></div>
+      <p class="muted small">O detector usa bastante processador do servidor: desligue
+        "Mostrar pessoas" quando não estiver usando o rastreio.</p>
+    </div>
+
+    <!-- ================= IMAGEM ================= -->
+    <div class="tab hidden" id="tab-image">
+      <div class="row">
+        <button id="btnImgRead">Ler da câmera</button>
+        <button id="btnWbPush">Balanço de branco: um toque</button>
+      </div>
+      <div id="imgParams" class="img-params muted small">Abra esta aba com a câmera conectada.</div>
+      <hr>
+      <h4>Presets de imagem</h4>
+      <ul id="imgPresetList" class="list"></ul>
+      <div class="row wrap">
+        <button id="btnImgApply" class="accent">Aplicar</button>
+        <button id="btnImgSave">Salvar ajustes atuais…</button>
+        <button id="btnImgDel" class="ghost danger-text">Excluir</button>
+      </div>
+    </div>
+
+    <!-- ================= VIDEOGAME ================= -->
+    <div class="tab hidden" id="tab-pad">
+      <div id="padStatus" class="padstatus">Controle: conecte no PC e aperte um botão</div>
+      <div id="padLive" class="muted small mono"></div>
+      <h4>Sensibilidade</h4>
+      <label class="slider">Zona morta <b id="psDzVal"></b><input id="psDz" type="range" min="0" max="0.5" step="0.01"></label>
+      <label class="slider">Curva (1 = linear; maior = mais fino no centro) <b id="psExVal"></b><input id="psEx" type="range" min="1" max="3.5" step="0.1"></label>
+      <label class="slider">Velocidade máxima pan/tilt <b id="psPtVal"></b><input id="psPt" type="range" min="0.05" max="1" step="0.05"></label>
+      <label class="slider">Velocidade máxima zoom <b id="psZVal"></b><input id="psZ" type="range" min="0.05" max="1" step="0.05"></label>
+      <label class="check"><input id="psInv" type="checkbox"> Inverter tilt</label>
+      <h4>Botões e eixos</h4>
+      <p class="muted small">Clique em "Aprender" e aperte o botão (ou mova o analógico) do controle.</p>
+      <table class="map" id="padMap"></table>
+      <div class="row">
+        <button id="btnPadSave" class="accent">Salvar</button>
+        <button id="btnPadDefault" class="ghost">Voltar ao padrão</button>
+      </div>
+      <p class="muted small">Use Chrome ou Edge. O Firefox só libera o controle em páginas HTTPS.</p>
+    </div>
+  </section>
+</main>
+
+<div id="toast" class="toast hidden"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -85,6 +85,8 @@ def hard_exit(code=0):
 
 
 def _find_dll():
+    if not sys.platform.startswith("win"):
+        return _find_so()
     cands = []
     for var in ("NDI_RUNTIME_DIR_V6", "NDI_RUNTIME_DIR_V5"):
         d = os.environ.get(var)
@@ -100,6 +102,28 @@ def _find_dll():
     return None
 
 
+def _find_so():
+    """Linux (versão servidor): libndi.so.6 do "NDI SDK for Linux". O instalador do servidor
+    copia a biblioteca para <programa>/ndi/; NDI_LIB_PATH (arquivo) ou NDI_RUNTIME_DIR_V6
+    (pasta) sobrepõem."""
+    env = os.environ.get("NDI_LIB_PATH")
+    if env and os.path.exists(env):
+        return env
+    dirs = []
+    for var in ("NDI_RUNTIME_DIR_V6", "NDI_RUNTIME_DIR_V5"):
+        if os.environ.get(var):
+            dirs.append(os.environ[var])
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    dirs += [os.path.join(here, "ndi"), "/usr/local/lib", "/usr/lib", "/usr/lib/x86_64-linux-gnu",
+             "/usr/local/lib/x86_64-linux-gnu"]
+    for d in dirs:
+        for name in ("libndi.so.6", "libndi.so.5", "libndi.so"):
+            c = os.path.join(d, name)
+            if os.path.exists(c):
+                return c
+    return None
+
+
 class NDILib:
     _inst = None
 
@@ -110,12 +134,12 @@ class NDILib:
         return cls._inst
 
     def __init__(self):
-        if not sys.platform.startswith("win"):
-            raise OSError("NDI só no Windows neste programa")
         path = _find_dll()
         if not path:
-            raise OSError("NDI Runtime não encontrado")
-        os.add_dll_directory(os.path.dirname(path))
+            raise OSError("NDI Runtime não encontrado" if sys.platform.startswith("win")
+                          else "biblioteca NDI (libndi.so) não encontrada")
+        if hasattr(os, "add_dll_directory"):
+            os.add_dll_directory(os.path.dirname(path))
         L = ctypes.CDLL(path)
         L.NDIlib_initialize.restype = ctypes.c_bool
         L.NDIlib_find_create_v2.restype = ctypes.c_void_p
@@ -140,6 +164,7 @@ class NDILib:
             raise OSError("NDI não inicializou (processador sem suporte?)")
         self.L = L
         self.path = path
+        self.urls = {}       # nome da fonte -> endereço (ip:porta) visto na última procura
 
     def find_sources(self, wait_s=3.0, extra_ips=None):
         fc = _FindCreate(True, None, extra_ips.encode() if extra_ips else None)
@@ -152,6 +177,9 @@ class NDILib:
                 n = ctypes.c_uint32(0)
                 srcs = self.L.NDIlib_find_get_current_sources(finder, ctypes.byref(n))
                 names = [(srcs[i].p_ndi_name or b"").decode("utf-8", "replace") for i in range(n.value)]
+                for i in range(n.value):
+                    if srcs[i].p_url_address:
+                        self.urls[names[i]] = srcs[i].p_url_address.decode("utf-8", "replace")
                 if names and time.monotonic() > end - wait_s / 2:
                     break
         finally:
@@ -282,7 +310,15 @@ class NDISource:
                     continue
                 self.not_found = False
                 self.log(f"NDI: usando a fonte '{self.name}'.")
-            rc = _RecvCreate(_Source(self.name.encode("utf-8"), None), self.color_format,
+            if self.name not in lib.urls and not sys.platform.startswith("win"):
+                # no Linux, sem o avahi achar a câmera, o NDI não conecta só pelo nome:
+                # uma procura rápida (que pergunta direto ao IP da câmera) traz o endereço
+                try:
+                    lib.find_sources(3.0, extra_ips=self.host)
+                except Exception:
+                    pass
+            url = lib.urls.get(self.name)
+            rc = _RecvCreate(_Source(self.name.encode("utf-8"), url.encode() if url else None), self.color_format,
                              self.bandwidth, False, b"PTZ Studio")
             recv = L.NDIlib_recv_create_v3(ctypes.byref(rc))
             if not recv:
