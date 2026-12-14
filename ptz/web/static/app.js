@@ -138,6 +138,8 @@ function onState(s) {
   if (!dragging.gain) $("trGain").value = tc.gain;
   $("dzVal").textContent = (+$("trDead").value).toFixed(2); $("gainVal").textContent = (+$("trGain").value).toFixed(1);
   if (notEditing($("trLat"))) $("trLat").value = tc.latency.toFixed(2);
+  if (notEditing($("trDetector"))) $("trDetector").value = tc.detector;
+  $("trDetector").options[0].textContent = `Automático (${tc.detector_auto})`;
   // preset tocando
   if (!prev || prev.playing_name !== s.playing_name) renderPresets();
   if (s.connected && !(prev && prev.connected)) reloadPreview();
@@ -364,6 +366,7 @@ $("trFraming").onchange = () => fire("track_settings", { framing: $("trFraming")
 $("trAutoZoom").onchange = () => fire("track_settings", { auto_zoom: $("trAutoZoom").checked });
 sliderSync("trDead", "dead", (v) => fire("track_settings", { deadzone: +v }));
 sliderSync("trGain", "gain", (v) => fire("track_settings", { gain: +v }));
+$("trDetector").onchange = () => fire("track_settings", { detector: $("trDetector").value });
 $("trLat").onchange = () => fire("track_settings", { latency: +$("trLat").value });
 $("btnFov").onclick = () => {
   if (S.state && S.state.busy === "fov") return fire("stop");

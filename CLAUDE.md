@@ -171,6 +171,10 @@ LEIA-ME.md            manual do usuário (em português)
 - Vídeo pausa sozinho sem ninguém com a tela aberta (`web_video_idle_s`, padrão 120 s).
 - Gamepad pela Gamepad API do navegador (layout "standard"); mapeamento em `controle.json`, chave
   `"navegador"`. Firefox exige HTTPS para o gamepad; Chrome/Edge funcionam em HTTP.
+- Rastreio no servidor: `NanoDetDetector` (NanoDet-Plus 416, OpenCV Zoo, 4 MB) em `ptz/detector.py`,
+  escolhido no "auto" quando a CPU não tem AVX2 (`cfg["detector"]`: auto/leve/preciso). Medido com
+  AVX desligado no OpenCV: YOLOX-S 640 ≈ 426 ms/quadro, NanoDet ≈ 32 ms; no ita-server o YOLOX deu
+  0,9 q/s. NanoDet com conf 0,45 acha ~93% das pessoas do YOLOX quase sem falsos positivos.
 - Teste: `python tests/test_web.py` (precisa de `aiohttp`; sem ele o teste é pulado).
 
 ## Instalador e segurança (desde nov/2026)

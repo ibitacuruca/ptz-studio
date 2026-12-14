@@ -76,7 +76,7 @@ class WebApp:
             "track_release": (lambda a: s.release_target(), "misc"),
             "track_settings": (lambda a: s.set_track_settings(a.get("framing"), a.get("auto_zoom"),
                                                               a.get("deadzone"), a.get("gain"),
-                                                              a.get("latency")), "misc"),
+                                                              a.get("latency"), a.get("detector")), "misc"),
             # imagem
             "image_state": (lambda a: s.image_state(bool(a.get("reread"))), "image"),
             "image_set": (lambda a: s.image_set(a["key"], a["value"]), "image"),

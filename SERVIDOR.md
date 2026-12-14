@@ -95,15 +95,17 @@ Quando ninguém está com a tela aberta (e o rastreio está desligado), o vídeo
 
 ## Observações
 
-- O processador do servidor (Xeon W3530, sem AVX) é bem mais fraco que o do PC da igreja.
-  O controle, os presets e o preview funcionam bem; o **rastreio automático** deve ficar mais
-  lento (o detector de pessoas analisa menos quadros por segundo). Teste antes de usar no culto.
-  Desligue "Mostrar pessoas" quando não estiver usando o rastreio.
+- O processador do servidor (Xeon W3530, sem AVX) é bem mais fraco que o do PC da igreja. Por isso,
+  no servidor o rastreio usa um **detector leve** (NanoDet), cerca de 13 vezes mais rápido que o do
+  PC (YOLOX-S, que lá fazia menos de 1 quadro por segundo). Ele acha cerca de 93% das pessoas que o
+  detector do PC acha; erra mais com quem está muito longe/pequeno. A escolha fica na aba Rastreio
+  ("Detector de pessoas": Automático, Leve ou Preciso). Desligue "Mostrar pessoas" quando não estiver
+  usando o rastreio.
 - O PC e o servidor podem controlar a câmera ao mesmo tempo, mas evite: dois programas mandando
   comandos podem brigar.
 - Configurações finas em `/srv/ptz-studio/config.json` (reinicie depois de mudar):
   `web_preview_fps` (padrão 25), `web_jpeg_quality` (75), `web_video_width` (640),
-  `web_video_idle_s` (120; 0 = nunca pausa), `detector_threads` (3), `auto_connect` (true),
+  `web_video_idle_s` (120; 0 = nunca pausa), `detector_threads` (3), `detector` (`"auto"`, `"leve"` ou `"preciso"`), `auto_connect` (true),
   `ndi_bandwidth` (`"lowest"` usa o fluxo leve do NDI, se a câmera oferecer).
 - HTTPS (opcional, para usar o controle no Firefox): `--certificado arquivo.pem --chave chave.pem`
   no `servidor_web.py` (ou `PTZ_WEB_CERT`/`PTZ_WEB_KEY` em `/etc/ptz-studio/ptz-studio.env`).

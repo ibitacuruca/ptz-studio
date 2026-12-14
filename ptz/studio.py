@@ -52,6 +52,14 @@ PAD_ACTIONS = {
 }
 
 
+def _cpu_has_avx2():
+    try:
+        with open("/proc/cpuinfo", encoding="utf-8", errors="ignore") as f:
+            return " avx2" in f.read()
+    except OSError:
+        return True      # Windows/Mac: assume processador moderno
+
+
 class StudioError(Exception):
     """Erro com mensagem para mostrar ao operador."""
 
@@ -914,9 +922,23 @@ class Studio:
                 "auto_zoom": bool(self.cfg.get("auto_zoom", False)),
                 "deadzone": float(self.cfg.get("deadzone", 0.08)),
                 "gain": float(self.cfg.get("gain", 1.6)),
-                "latency": float(self.cfg.get("video_latency", 0.5))}
+                "latency": float(self.cfg.get("video_latency", 0.5)),
+                "detector": self.cfg.get("detector", "auto"),
+                "detector_auto": self.detector_kind()}
 
-    def set_track_settings(self, framing=None, auto_zoom=None, deadzone=None, gain=None, latency=None):
+    def set_track_settings(self, framing=None, auto_zoom=None, deadzone=None, gain=None, latency=None,
+                           detector=None):
+        if detector is not None:
+            if detector not in ("auto", "leve", "preciso"):
+                raise StudioError("Detector inválido.")
+            if detector != self.cfg.get("detector", "auto"):
+                self.cfg["detector"] = detector
+                if self.tracker:
+                    # troca o detector: recarrega o rastreio (fica pausado)
+                    self.tracker.stop()
+                    self.tracker = None
+                    self.save_cfg()
+                    self.ensure_tracker()
         if framing is not None:
             if framing not in FRAMINGS:
                 raise StudioError("Enquadramento inválido.")
@@ -951,6 +973,25 @@ class Studio:
             except Exception:
                 pass
 
+    def detector_kind(self):
+        """"leve" (NanoDet) ou "preciso" (YOLOX-S). No automático, o leve é usado em processadores
+        sem AVX2 (como o do servidor), onde o YOLOX-S fazia menos de 1 quadro por segundo."""
+        k = self.cfg.get("detector", "auto")
+        if k in ("leve", "preciso"):
+            return k
+        return "preciso" if _cpu_has_avx2() else "leve"
+
+    def _make_detector(self):
+        from . import detector as d
+        threads = int(self.cfg.get("detector_threads", 3))
+        if self.detector_kind() == "leve":
+            path = d.ensure_model_nanodet(storage.MODELS_DIR, log=self.log)
+            self.log("Detector leve (NanoDet), próprio para o processador do servidor.")
+            return d.NanoDetDetector(path, threads=threads)
+        path = d.ensure_model(storage.MODELS_DIR, log=self.log)
+        self.log("Detector preciso (YOLOX-S).")
+        return d.PersonDetector(path, threads=threads)
+
     def ensure_tracker(self, then=None):
         """Carrega o detector de pessoas (baixa o modelo na 1ª vez) numa thread."""
         if not HAVE_CV2:
@@ -972,9 +1013,7 @@ class Studio:
 
         def work():
             try:
-                from .detector import PersonDetector, ensure_model
-                path = ensure_model(storage.MODELS_DIR, log=self.log)
-                det = PersonDetector(path, threads=int(self.cfg.get("detector_threads", 3)))
+                det = self._make_detector()
                 tr = Tracker(self.cam, self.video, det, self.cal, self.fov, TrackSettings(), log=self.log)
                 tr.log_path = os.path.join(storage.BASE, "rastreio_log.csv")
             except Exception as e:  # noqa
